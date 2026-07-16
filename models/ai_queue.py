@@ -60,6 +60,11 @@ class AICallcenterQueue(models.Model):
         string="Retries", default=0,
         help="Number of times processing was attempted after failures.",
     )
+    whatsapp_message_id = fields.Char(
+        string="WhatsApp Message ID", index=True,
+        help="Meta's wamid for this inbound message, used to detect and skip webhook "
+             "retries so the same customer message is never processed twice.",
+    )
 
     def _cron_process_queue(self, batch_size=20, max_retries=1):
         """Drain pending jobs. On failure, immediately hand off to a human — never block chat."""

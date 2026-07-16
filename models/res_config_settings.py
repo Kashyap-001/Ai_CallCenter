@@ -285,6 +285,13 @@ class ResConfigSettings(models.TransientModel):
         config_parameter="pways_ai_callcenter.whatsapp_verify_token",
         help="Must match the verify token configured in your Meta app webhook.",
     )
+    ai_cc_whatsapp_app_secret = fields.Char(
+        string="WhatsApp App Secret",
+        config_parameter="pways_ai_callcenter.whatsapp_app_secret",
+        help="Meta App Secret (from your Facebook App's Basic Settings, not the access token) "
+             "used to verify the X-Hub-Signature-256 header on inbound webhook requests. "
+             "Leave empty to skip signature verification (not recommended in production).",
+    )
     ai_cc_whatsapp_reengagement_template = fields.Char(
         string="WhatsApp Re-engagement Template Name",
         config_parameter="pways_ai_callcenter.whatsapp_reengagement_template",

@@ -109,6 +109,62 @@ class TestResponsePriority(TransactionCase):
         ], limit=1)
         self.assertTrue(ai_msg)
 
+    def test_count_token_occurrences_is_word_boundary_not_substring(self):
+        Chunk = self.env["ai.callcenter.knowledge.chunk"]
+        self.assertEqual(Chunk._count_token_occurrences("calculated at checkout twice at checkout", "check"), 0)
+        self.assertEqual(Chunk._count_token_occurrences("please check my order", "check"), 1)
+
+    def test_substring_match_does_not_trigger_unrelated_knowledge_direct(self):
+        # Real bug found live: "check my orders" matched an unrelated Pricing & Discounts
+        # chunk purely because "check" is a literal substring of "checkout", plus the
+        # generic word "orders" also appearing there - naive substring counting inflated
+        # the score past the direct-answer threshold for completely unrelated content.
+        Document = self.env["ai.callcenter.knowledge.document"]
+        other_docs = Document.search([("active", "=", True)])
+        other_docs.write({"active": False})
+        self.addCleanup(other_docs.write, {"active": True})
+
+        Document.create({
+            "name": "Pricing",
+            "filename": "pricing.md",
+            "file_data": base64.b64encode(
+                (
+                    "# Pricing\n\n"
+                    "## Discounts\n\n"
+                    "Canadian orders have tax calculated at checkout based on province. "
+                    "We offer a 10% discount on orders over $150, applied at checkout."
+                ).encode()
+            ),
+        })
+        # This class lowers knowledge_direct_min_score to 2 for other tests' convenience;
+        # this test needs the real module default (3) to faithfully reproduce the fix,
+        # since two legitimate (non-false-positive) "orders" hits alone would still clear
+        # a threshold of 2 - the bug was specifically the "check" false hit pushing an
+        # already-borderline score over a *realistic* threshold, not the threshold itself.
+        self.env["ir.config_parameter"].sudo().set_param(
+            "pways_ai_callcenter.knowledge_direct_min_score", "3"
+        )
+        channel = self._create_channel()
+        with patch.object(
+            type(self.env["ai.callcenter.engine"]), "_call_llm",
+            return_value=(
+                {"reply": "Let me check on that for you.", "full_answer": "Let me check on that for you.",
+                 "intent": "order_status", "sentiment": "neutral", "confidence": 0.8, "action": "none",
+                 "escalation_ready": True, "quote_lines": [], "ticket_priority": "1",
+                 "ticket_category": "General", "ticket_summary": ""},
+                None,
+            ),
+        ):
+            self._process(channel, "check my orders")
+        conversation = self.env["ai.callcenter.conversation"].search(
+            [("channel_id", "=", channel.id)], limit=1
+        )
+        ai_msg = self.env["ai.callcenter.message"].search([
+            ("conversation_id", "=", conversation.id),
+            ("action_taken", "like", "knowledge_direct:%"),
+        ], limit=1)
+        self.assertFalse(ai_msg, "should not have bypassed the LLM for an unrelated pricing chunk")
+
     def test_reply_respects_max_chars_and_no_paragraphs(self):
         engine = self.env["ai.callcenter.engine"].sudo()
         icp = self.env["ir.config_parameter"].sudo()

@@ -211,6 +211,12 @@ class AICallcenterKnowledgeChunk(models.Model):
         return [w for w in dict.fromkeys(words) if w not in stopwords]
 
     @api.model
+    def _count_token_occurrences(self, text, token):
+        """Whole-word occurrence count — plain substring counting would match "check"
+        inside "checkout", causing unrelated content to win a keyword-score comparison."""
+        return len(re.findall(rf"\b{re.escape(token)}\b", text or ""))
+
+    @api.model
     def _normalize_for_match(self, text):
         text = re.sub(r"[^\w\s]", " ", (text or "").lower())
         return re.sub(r"\s+", " ", text).strip()
@@ -584,10 +590,10 @@ class AICallcenterKnowledgeChunk(models.Model):
             if chunk.chunk_type == "qa":
                 score = self._score_qa_chunk(chunk, tokens, query)
             else:
-                score = sum(content_lower.count(token) for token in tokens)
+                score = sum(self._count_token_occurrences(content_lower, token) for token in tokens)
             score += sum(2 for token in tokens if token in name_lower)
             if chunk.chunk_type != "qa":
-                score += sum(3 * question_lower.count(token) for token in tokens)
+                score += sum(3 * self._count_token_occurrences(question_lower, token) for token in tokens)
             if score > best_score:
                 best_score = score
                 best_chunk = chunk
@@ -669,7 +675,7 @@ class AICallcenterKnowledgeChunk(models.Model):
                     kw_score = self._score_qa_chunk(chunk, tokens, query)
                 else:
                     content_lower = (chunk.content or "").lower()
-                    kw_score = sum(content_lower.count(token) for token in tokens)
+                    kw_score = sum(self._count_token_occurrences(content_lower, token) for token in tokens)
                 if kw_score:
                     scored[chunk.id] = [kw_score, 0.0, 0.0, chunk]
 

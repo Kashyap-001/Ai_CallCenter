@@ -240,6 +240,10 @@
                                     <label for="ai_cc_whatsapp_verify_token" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_whatsapp_verify_token" class="col-lg-9" password="True"/>
                                 </div>
+                                <div class="row">
+                                    <label for="ai_cc_whatsapp_app_secret" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_whatsapp_app_secret" class="col-lg-9" password="True"/>
+                                </div>
                                 <div class="row mt8">
                                     <label for="ai_cc_whatsapp_reengagement_template" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_whatsapp_reengagement_template" class="col-lg-9"/>
