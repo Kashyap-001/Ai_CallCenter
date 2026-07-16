@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="mail.Message" t-inherit-mode="extension">
+        <xpath expr="//*[hasclass('o-mail-Message-textContent')]" position="after">
+            <ul class="p-0 m-0 o-pways-ai-quick-replies"
+                t-if="aiCcQuickReplies.length and !message.disableAiCcQuickReplies">
+                <li class="list-unstyled d-inline-block me-2 mt-2"
+                    t-foreach="aiCcQuickReplies" t-as="qr" t-key="qr.id">
+                    <button t-esc="qr.label"
+                            t-att-disabled="message.disableAiCcQuickReplies"
+                            t-on-click="() => this.aiCcSendQuickReply(qr)"
+                            class="btn btn-outline-primary btn-sm rounded-pill"/>
+                </li>
+            </ul>
+        </xpath>
+    </t>
+</templates>

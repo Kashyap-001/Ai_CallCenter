@@ -23,6 +23,7 @@
             <list>
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
+                <field name="category_id"/>
                 <field name="trigger_type"/>
                 <field name="trigger_value"/>
                 <field name="channel_scope"/>
@@ -45,6 +46,7 @@
                     <group>
                         <group>
                             <field name="sequence"/>
+                            <field name="category_id"/>
                             <field name="trigger_type"/>
                             <field name="trigger_value"
                                    placeholder="e.g. hours, open, 1, ^hello.*"/>
@@ -57,7 +59,7 @@
                         </group>
                     </group>
                     <label for="reply" string="Predefined Reply"/>
-                    <field name="reply" widget="text" placeholder="The exact message sent to the customer..."/>
+                    <field name="reply" placeholder="The exact message sent to the customer..."/>
                 </sheet>
             </form>
         </field>
@@ -70,8 +72,10 @@
             <search>
                 <field name="name"/>
                 <field name="trigger_value"/>
+                <field name="category_id"/>
                 <filter string="Active" name="active" domain="[('active', '=', True)]"/>
                 <group>
+                    <filter string="Category" name="group_category" context="{'group_by': 'category_id'}"/>
                     <filter string="Channel" name="group_channel" context="{'group_by': 'channel_scope'}"/>
                     <filter string="Match Type" name="group_trigger" context="{'group_by': 'trigger_type'}"/>
                 </group>

@@ -40,8 +40,11 @@ class DiscussChannel(models.Model):
             channel.ai_cc_typewriter_ms = ms
 
     def _get_message_create_valid_field_names(self):
-        """Allow AI engine to mark typewriter replies at message creation time."""
-        return super()._get_message_create_valid_field_names() | {"ai_cc_typewriter"}
+        """Allow AI engine to mark typewriter replies and quick-reply chips at message
+        creation time."""
+        return super()._get_message_create_valid_field_names() | {
+            "ai_cc_typewriter", "ai_cc_quick_replies",
+        }
 
     def message_post(self, *, message_type="notification", partner_ids=None, **kwargs):
         message = super().message_post(

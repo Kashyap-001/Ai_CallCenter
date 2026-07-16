@@ -51,6 +51,8 @@ class AICallcenterEngine(models.AbstractModel):
             return False
 
         conversation = self._get_or_create_conversation(partner, channel, channel_type)
+        if not conversation.message_ids:
+            self._maybe_send_offline_notice(channel, channel_type, config)
         if conversation.state == "escalated":
             if (
                 channel_type == "livechat"
@@ -147,6 +149,32 @@ class AICallcenterEngine(models.AbstractModel):
             if knowledge_reply:
                 awaiting_llm_reply = False
                 return knowledge_reply
+
+            lookup_reply = self._handle_direct_lookup(
+                conversation,
+                partner,
+                channel,
+                channel_type,
+                body,
+                config,
+                typing_already_visible=livechat_thinking,
+            )
+            if lookup_reply:
+                awaiting_llm_reply = False
+                return lookup_reply
+
+            cached_reply = self._handle_answer_cache(
+                conversation,
+                partner,
+                channel,
+                channel_type,
+                body,
+                config,
+                typing_already_visible=livechat_thinking,
+            )
+            if cached_reply:
+                awaiting_llm_reply = False
+                return cached_reply
 
             self._send_instant_ack(channel, channel_type, config)
 
@@ -258,6 +286,18 @@ class AICallcenterEngine(models.AbstractModel):
                 "action_taken": action_taken,
             }
         )
+
+        if (
+            config.get("answer_cache_enabled")
+            and action_taken == "none"
+            and ai_data.get("intent") == "general_question"
+        ):
+            # Only cache genuinely generic replies (no side effect, no customer-specific
+            # data source) - never order/ticket/account-specific answers, so the cache can
+            # never serve one customer's personal data back to a different customer.
+            self.env["ai.callcenter.answer.cache"].sudo().store(
+                body, channel_type, reply, company_id=self.env.company.id
+            )
 
         if channel:
             self._deliver_reply(

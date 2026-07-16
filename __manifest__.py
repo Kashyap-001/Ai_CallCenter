@@ -53,6 +53,7 @@ the Odoo server.
         "im_livechat",
         "crm",
         "sale_management",
+        "resource",
     ],
     "data": [
         "security/ai_security.xml",

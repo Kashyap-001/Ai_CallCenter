@@ -32,12 +32,21 @@ class AICallcenterQuickAnswer(models.Model):
         required=True,
     )
     trigger_value = fields.Char(
-        required=True,
-        help="Keyword, phrase, regex, or menu key (e.g. 1) to match against the customer message.",
+        required=True, translate=True,
+        help="Keyword, phrase, regex, or menu key (e.g. 1) to match against the customer message. "
+             "Translatable — provide a per-language version so the same answer matches in each "
+             "company language (uses the customer's resolved language at match time).",
     )
-    reply = fields.Text(
-        required=True,
-        help="Predefined reply sent instantly to the customer (no LLM call).",
+    reply = fields.Html(
+        required=True, sanitize=True, translate=True,
+        help="Predefined reply sent instantly to the customer (no LLM call). "
+             "Rich text and links are supported for authoring — the customer always "
+             "receives the plain-text equivalent (same composition pipeline as AI replies). "
+             "Translatable per language.",
+    )
+    category_id = fields.Many2one(
+        "ai.callcenter.quick.answer.category", string="Category",
+        help="Group FAQs for admin organization (e.g. Hours, Shipping, Pricing, Returns).",
     )
     channel_scope = fields.Selection(
         [
@@ -83,6 +92,21 @@ class AICallcenterQuickAnswer(models.Model):
             except re.error:
                 return False
         return False
+
+    @api.model
+    def get_suggested_replies(self, channel_type, company_id=None, limit=3, exclude_id=None):
+        """Top active quick answers to show as clickable chips after a reply."""
+        domain = [("active", "=", True)]
+        if company_id:
+            domain.append(("company_id", "in", [company_id, False]))
+        answers = [
+            a for a in self.search(domain, order="sequence asc, id asc")
+            if a.channel_scope in ("all", channel_type) and a.id != exclude_id
+        ][:limit]
+        # "value" (trigger_value) is what actually gets posted when clicked, so the chip
+        # reliably re-triggers this same answer - "label" (name) is just the friendly
+        # button text, which may not itself be a string _matches() would recognize.
+        return [{"id": a.id, "label": a.name, "value": a.trigger_value or a.name} for a in answers]
 
     @api.model
     def match_message(self, message, channel_type, company_id=None):

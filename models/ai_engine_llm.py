@@ -164,6 +164,8 @@ class AICallcenterEngine(models.AbstractModel):
         tool_schema = self._get_tool_schema()
         tools_payload = [tool_schema] if tool_schema else None
 
+        timeout = config.get("llm_timeout") or 30
+
         def _call(with_tools):
             payload = {
                 "model": config["model"],
@@ -173,7 +175,7 @@ class AICallcenterEngine(models.AbstractModel):
             }
             if with_tools and tools_payload:
                 payload["tools"] = tools_payload
-            resp = requests.post(ANTHROPIC_API_URL, headers=headers, data=json.dumps(payload), timeout=30)
+            resp = requests.post(ANTHROPIC_API_URL, headers=headers, data=json.dumps(payload), timeout=timeout)
             resp.raise_for_status()
             return resp.json()
 
@@ -269,6 +271,7 @@ class AICallcenterEngine(models.AbstractModel):
         }
         return self._openai_compatible_chat(
             url, headers, config["model"] or "gpt-4.1", system_prompt, history, partner,
+            timeout=config.get("llm_timeout") or 30,
             extra_payload={"response_format": {"type": "json_object"}},
         )
 
@@ -287,7 +290,8 @@ class AICallcenterEngine(models.AbstractModel):
             "generationConfig": {"responseMimeType": "application/json"},
         }
         resp = requests.post(
-            url, headers=headers, params={"key": config["api_key"]}, data=json.dumps(payload), timeout=30
+            url, headers=headers, params={"key": config["api_key"]}, data=json.dumps(payload),
+            timeout=config.get("llm_timeout") or 30,
         )
         resp.raise_for_status()
         data = resp.json()
@@ -312,6 +316,7 @@ class AICallcenterEngine(models.AbstractModel):
         }
         return self._openai_compatible_chat(
             url, headers, config["model"], system_prompt, history, partner,
+            timeout=config.get("llm_timeout") or 30,
             extra_payload={"response_format": {"type": "json_object"}},
         )
 
@@ -329,6 +334,7 @@ class AICallcenterEngine(models.AbstractModel):
         return self._openai_compatible_chat(
             url, headers, config["model"] or "anthropic/claude-sonnet-4.5",
             system_prompt, history, partner,
+            timeout=config.get("llm_timeout") or 30,
         )
 
     # -- OpenCode Zen (OpenAI-compatible gateway) --------------------------------
@@ -340,6 +346,7 @@ class AICallcenterEngine(models.AbstractModel):
         return self._openai_compatible_chat(
             OPENCODE_ZEN_API_URL, headers, config["model"] or "claude-sonnet-4-5",
             system_prompt, history, partner,
+            timeout=config.get("llm_timeout") or 30,
             extra_payload={"response_format": {"type": "json_object"}},
         )
 
@@ -351,7 +358,7 @@ class AICallcenterEngine(models.AbstractModel):
             headers["authorization"] = f"Bearer {config['api_key']}"
         return self._openai_compatible_chat(
             url, headers, config["model"] or "llama3", system_prompt, history, partner,
-            timeout=60,
+            timeout=config.get("llm_timeout") or 30,
         )
 
 apply_method_logging(AICallcenterEngine)

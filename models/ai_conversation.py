@@ -102,6 +102,34 @@ class AICallcenterConversation(models.Model):
             rec.message_count = len(rec.message_ids)
 
     def action_mark_resolved(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        closing_enabled = icp.get_param(
+            "pways_ai_callcenter.closing_message_enabled", "True"
+        ) in ("True", "1", True)
+        closing_message = icp.get_param(
+            "pways_ai_callcenter.closing_message",
+            "Thanks for chatting with us! If you need anything else, feel free to reach out again.",
+        ).strip()
+        engine = self.env["ai.callcenter.engine"]
+        for rec in self:
+            if closing_enabled and closing_message and rec.state != "resolved":
+                if rec.channel_id and rec.channel_type == "livechat" and not rec.channel_id.livechat_end_dt:
+                    author = rec.channel_id.livechat_operator_id
+                    rec.channel_id.sudo().message_post(
+                        body=closing_message,
+                        message_type="comment",
+                        subtype_xmlid="mail.mt_comment",
+                        author_id=author.id if author else False,
+                    )
+                elif rec.channel_type == "whatsapp" and rec.partner_id:
+                    if engine._within_whatsapp_window(rec):
+                        engine._deliver_whatsapp_message(rec, rec.partner_id, closing_message)
+                    else:
+                        _logger.warning(
+                            "AI Call Center: WhatsApp 24h window expired for conversation %s — "
+                            "closing message not sent to the customer.",
+                            rec.id,
+                        )
         self.write({"state": "resolved"})
 
     def _extract_verified_qa(self):
@@ -209,6 +237,33 @@ class AICallcenterMessage(models.Model):
         string="Action Taken",
         help="Automated action triggered, e.g. create_quote, create_ticket, escalate.",
     )
+
+    def action_promote_to_quick_answer(self):
+        """One-click: turn a good AI/agent reply into a draft Quick Answer for review."""
+        self.ensure_one()
+        if self.author_type not in ("ai", "human_agent"):
+            raise UserError(_("Only AI or agent replies can be promoted to a quick answer."))
+        ordered = self.conversation_id.message_ids
+        idx = list(ordered.ids).index(self.id)
+        customer_msgs_before = ordered[:idx].filtered(lambda m: m.author_type == "customer")
+        question = (customer_msgs_before[-1].body if customer_msgs_before else "").strip()
+        if not question:
+            raise UserError(_("Could not find the customer's question for this reply."))
+        quick_answer = self.env["ai.callcenter.quick.answer"].create({
+            "name": _("Promoted: %s", question[:60]),
+            "trigger_type": "contains",
+            "trigger_value": question[:200],
+            "reply": self.body or "",
+            "active": False,
+        })
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Review Promoted Quick Answer"),
+            "res_model": "ai.callcenter.quick.answer",
+            "res_id": quick_answer.id,
+            "view_mode": "form",
+            "target": "current",
+        }
 
 from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
 

@@ -59,6 +59,10 @@
                                     <field name="intent"/>
                                     <field name="confidence" widget="percentage"/>
                                     <field name="action_taken"/>
+                                    <button name="action_promote_to_quick_answer" type="object"
+                                            string="Promote" icon="fa-magic"
+                                            invisible="author_type == 'customer'"
+                                            help="Create a draft Quick Answer from this reply"/>
                                 </list>
                             </field>
                         </page>

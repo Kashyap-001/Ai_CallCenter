@@ -13,6 +13,12 @@ DEFAULT_FAILURE_HANDOFF_MESSAGE = (
     "I'm redirecting you to one of our representatives who will help you shortly. "
     "Please stay connected."
 )
+DEFAULT_CLOSING_MESSAGE = (
+    "Thanks for chatting with us! If you need anything else, feel free to reach out again."
+)
+DEFAULT_OFFLINE_MESSAGE = (
+    "Our team is currently offline, but I'm still here and happy to help!"
+)
 
 
 class ResConfigSettings(models.TransientModel):
@@ -211,6 +217,26 @@ class ResConfigSettings(models.TransientModel):
         help="If the AI's confidence in its answer/action falls below this "
              "value (0-1), the conversation is escalated to a human agent.",
     )
+    ai_cc_answer_cache_enabled = fields.Boolean(
+        string="Enable Answer Cache",
+        default=False,
+        config_parameter="pways_ai_callcenter.answer_cache_enabled",
+        help="Cache generic (non-customer-specific) AI replies so a repeated FAQ-style "
+             "question skips the LLM entirely. Only applies to general questions with no "
+             "customer-specific data — never order/ticket/account-specific replies.",
+    )
+    ai_cc_answer_cache_ttl_hours = fields.Integer(
+        string="Answer Cache TTL (hours)",
+        default=24,
+        config_parameter="pways_ai_callcenter.answer_cache_ttl_hours",
+    )
+    ai_cc_llm_timeout = fields.Integer(
+        string="LLM Timeout (seconds)",
+        default=30,
+        config_parameter="pways_ai_callcenter.llm_timeout",
+        help="Maximum time to wait for the LLM provider to respond before giving up and "
+             "handing off to a human. Raise this if using a slower self-hosted model.",
+    )
     ai_cc_auto_create_quote = fields.Boolean(
         string="Allow AI to auto-create Quotations",
         default=True,
@@ -239,6 +265,28 @@ class ResConfigSettings(models.TransientModel):
         default=DEFAULT_FAILURE_HANDOFF_MESSAGE,
         help="Sent to the customer when the AI cannot reply (API error, timeout, etc.). "
              "The chat stays open and a human agent is requested when possible.",
+    )
+    ai_cc_closing_message_enabled = fields.Boolean(
+        string="Send Closing Message",
+        default=True,
+        config_parameter="pways_ai_callcenter.closing_message_enabled",
+        help="Send a message to the customer when an agent marks the conversation Resolved.",
+    )
+    ai_cc_closing_message = fields.Text(
+        string="Closing Message",
+        default=DEFAULT_CLOSING_MESSAGE,
+        help="Sent to the customer when an agent marks the conversation Resolved.",
+    )
+    ai_cc_business_calendar_id = fields.Many2one(
+        "resource.calendar", string="Business Hours Calendar",
+        config_parameter="pways_ai_callcenter.business_calendar_id",
+        help="When set, a new conversation started outside these hours shows the offline "
+             "message once. The AI keeps answering regardless — only human agents are offline.",
+    )
+    ai_cc_offline_message = fields.Text(
+        string="Offline / Away Message",
+        default=DEFAULT_OFFLINE_MESSAGE,
+        help="Shown once when a new conversation starts outside the business hours calendar.",
     )
     ai_cc_failure_forward_operator = fields.Boolean(
         string="Forward Live Chat to Agent on Failure",
@@ -393,6 +441,14 @@ class ResConfigSettings(models.TransientModel):
             "pways_ai_callcenter.failure_handoff_message",
             DEFAULT_FAILURE_HANDOFF_MESSAGE,
         )
+        res["ai_cc_closing_message"] = icp.get_param(
+            "pways_ai_callcenter.closing_message",
+            DEFAULT_CLOSING_MESSAGE,
+        )
+        res["ai_cc_offline_message"] = icp.get_param(
+            "pways_ai_callcenter.offline_message",
+            DEFAULT_OFFLINE_MESSAGE,
+        )
         provider = self._get_active_llm_provider()
         if provider:
             self._sync_legacy_llm_fields_from_provider(res, provider)
@@ -411,6 +467,14 @@ class ResConfigSettings(models.TransientModel):
         icp.set_param(
             "pways_ai_callcenter.failure_handoff_message",
             self.ai_cc_failure_handoff_message or "",
+        )
+        icp.set_param(
+            "pways_ai_callcenter.closing_message",
+            self.ai_cc_closing_message or "",
+        )
+        icp.set_param(
+            "pways_ai_callcenter.offline_message",
+            self.ai_cc_offline_message or "",
         )
         if self.ai_cc_active_llm_provider_id:
             self.ai_cc_active_llm_provider_id.action_set_active()
