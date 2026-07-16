@@ -64,7 +64,19 @@ class AICallcenterWhatsappWebhook(http.Controller):
         return request.make_response("Forbidden", status=403)
 
     @log_controller_method
+    def _ai_whatsapp_enabled(self):
+        icp = request.env["ir.config_parameter"].sudo()
+        enabled = icp.get_param("pways_ai_callcenter.enabled", "False") in ("True", "1")
+        whatsapp_enabled = icp.get_param("pways_ai_callcenter.whatsapp_enabled", "False") in ("True", "1")
+        return enabled and whatsapp_enabled
+
+    @log_controller_method
     def _process_webhook_payload(self, payload):
+        if not self._ai_whatsapp_enabled():
+            # Mirrors the Live Chat path (_pways_ai_should_handle_livechat), which already
+            # checks this before enqueueing — avoids creating partners/queue jobs for a
+            # feature that's currently switched off.
+            return
         for entry in payload.get("entry", []):
             for change in entry.get("changes", []):
                 value = change.get("value", {})

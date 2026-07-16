@@ -32,6 +32,10 @@ class TestWhatsappWebhook(HttpCase):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
         icp.set_param("pways_ai_callcenter.whatsapp_verify_token", "secret-verify-token")
+        # Explicit, not ambient - this is a shared dev DB, don't rely on whatever these
+        # happen to be set to from real testing elsewhere in the same DB.
+        icp.set_param("pways_ai_callcenter.enabled", "True")
+        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
 
     def _webhook_url(self):
         return "/pways/ai_callcenter/whatsapp/webhook"
@@ -150,6 +154,38 @@ class TestWhatsappWebhook(HttpCase):
             ("channel_type", "=", "whatsapp"), ("body", "=", "Should be rejected"),
         ], limit=1)
         self.assertFalse(job, "message must not be processed when the signature is invalid")
+
+    def test_no_queue_job_when_ai_disabled(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.enabled", "False")
+        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "True")
+        payload = _text_message_payload("14155550800", "Should not be queued - AI off")
+        response = self.url_open(
+            self._webhook_url(),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 200, "webhook must still 200 - just skip enqueueing")
+        job = self.env["ai.callcenter.queue"].sudo().search([
+            ("channel_type", "=", "whatsapp"), ("body", "=", "Should not be queued - AI off"),
+        ], limit=1)
+        self.assertFalse(job)
+
+    def test_no_queue_job_when_whatsapp_channel_disabled(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "False")
+        self.addCleanup(icp.set_param, "pways_ai_callcenter.whatsapp_enabled", "True")
+        payload = _text_message_payload("14155550900", "Should not be queued - WA off")
+        response = self.url_open(
+            self._webhook_url(),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 200)
+        job = self.env["ai.callcenter.queue"].sudo().search([
+            ("channel_type", "=", "whatsapp"), ("body", "=", "Should not be queued - WA off"),
+        ], limit=1)
+        self.assertFalse(job)
 
     def test_signature_verification_accepts_correct_signature(self):
         icp = self.env["ir.config_parameter"].sudo()
