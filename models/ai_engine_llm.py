@@ -340,6 +340,7 @@ class AICallcenterEngine(models.AbstractModel):
         return self._openai_compatible_chat(
             OPENCODE_ZEN_API_URL, headers, config["model"] or "claude-sonnet-4-5",
             system_prompt, history, partner,
+            extra_payload={"response_format": {"type": "json_object"}},
         )
 
     # -- Custom / self-hosted (OpenAI-compatible, e.g. Ollama/vLLM/LM Studio) ----

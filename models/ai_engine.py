@@ -14,9 +14,13 @@ The engine is split across focused modules (all extend ``ai.callcenter.engine``)
 - ``ai_engine_handlers.py`` — quick answers and knowledge direct replies
 - ``ai_engine_whatsapp.py`` — WhatsApp delivery
 """
+import logging
+
 from odoo import _, api, fields, models
 
 from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+_logger = logging.getLogger(__name__)
 
 class AICallcenterEngine(models.AbstractModel):
     """Stateless helper model - the actual brains of the AI agent.
@@ -175,7 +179,14 @@ class AICallcenterEngine(models.AbstractModel):
             config,
         )
         action = ai_data.get("action") or "none"
-        confidence = float(ai_data.get("confidence") or 0)
+        raw_confidence = ai_data.get("confidence")
+        if raw_confidence is None:
+            _logger.warning(
+                "AI Call Center: LLM response omitted 'confidence' field (intent=%s, action=%s) — "
+                "defaulting to 0.0, which will force an escalate below the confidence threshold.",
+                ai_data.get("intent"), action,
+            )
+        confidence = float(raw_confidence or 0)
 
         conversation.write(
             {

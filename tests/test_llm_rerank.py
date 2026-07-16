@@ -62,6 +62,14 @@ class TestLlmRerank(TransactionCase):
         self.assertEqual(list(result.ids), [self.chunks[1].id])
 
     def test_knowledge_llm_rerank_enabled_defaults_off(self):
+        # Isolate from this shared dev DB's own live setting (an admin may have it on for
+        # real use) — this test is specifically about the fallback when the param is unset.
+        icp = self.env["ir.config_parameter"].sudo()
+        key = "pways_ai_callcenter.knowledge_llm_rerank_enabled"
+        previous = icp.get_param(key)
+        icp.search([("key", "=", key)]).unlink()
+        self.addCleanup(lambda: icp.set_param(key, previous) if previous is not None else None)
+
         config = self.engine._get_config()
         self.assertFalse(config["knowledge_llm_rerank_enabled"])
 
