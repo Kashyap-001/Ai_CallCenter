@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_ai_cc" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.ai.callcenter</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app string="AI Call Center" name="pways_ai_callcenter" groups="pways_ai_callcenter.group_ai_callcenter_manager">
+                    <block title="AI Agent" name="ai_callcenter_agent_settings">
+                        <setting string="Enable AI Call Center"
+                                 help="Master switch for the AI agent on WhatsApp and Live Chat.">
+                            <field name="ai_cc_enabled"/>
+                        </setting>
+                        <setting string="Live Chat Mode" invisible="not ai_cc_enabled"
+                                 help="Hybrid uses the native Odoo chatbot for a welcome menu, then hands off to the AI.">
+                            <div class="content-group">
+                                <field name="ai_cc_livechat_mode"/>
+                                <div class="row mt16" invisible="ai_cc_livechat_mode != 'hybrid_chatbot'">
+                                    <label for="ai_cc_chatbot_script_id" class="col-lg-3 o_light_label" string="Welcome Script"/>
+                                    <field name="ai_cc_chatbot_script_id" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted mt8" invisible="ai_cc_livechat_mode != 'hybrid_chatbot'">
+                                    Link this script on your Live Chat channel:
+                                    <strong>Live Chat → Channels → your channel → Rules → Chatbot</strong>.
+                                    Install creates script <em>AI Call Center Welcome</em> automatically.
+                                </div>
+                            </div>
+                        </setting>
+                        <setting string="LLM Provider" invisible="not ai_cc_enabled"
+                                 help="Choose which configured LLM provider handles AI replies. Only one is active at a time.">
+                            <div class="content-group">
+                                <field name="ai_cc_active_llm_provider_id"
+                                       options="{'no_create_edit': False}"/>
+                                <div class="text-muted mt8">
+                                    Manage multiple providers (Anthropic, OpenAI, Google, Azure, OpenRouter, custom)
+                                    under <strong>AI Call Center → Configuration → LLM Providers</strong>.
+                                    Use <em>Set as Active Provider</em> or the toggle on the list to switch.
+                                </div>
+                            </div>
+                        </setting>
+                        <setting string="Escalation &amp; Automation" invisible="not ai_cc_enabled">
+                            <div class="content-group">
+                                <div class="row">
+                                    <label for="ai_cc_confidence_threshold" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_confidence_threshold" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted">Below this confidence, the AI escalates to a human.</div>
+                                <div class="mt8">
+                                    <label for="ai_cc_auto_create_quote"/>
+                                    <field name="ai_cc_auto_create_quote"/>
+                                </div>
+                                <div class="mt8">
+                                    <label for="ai_cc_auto_create_ticket"/>
+                                    <field name="ai_cc_auto_create_ticket"/>
+                                </div>
+                                <div class="mt8">
+                                    <label for="ai_cc_data_access_enabled"/>
+                                    <field name="ai_cc_data_access_enabled"/>
+                                </div>
+                                <div class="text-muted mt8" invisible="not ai_cc_data_access_enabled">
+                                    Configure which Odoo models the AI can
+                                    <strong>read</strong> or <strong>read and create</strong> under
+                                    <strong>AI Call Center → Configuration → AI Data Access</strong>.
+                                    Add any model in the future without code changes.
+                                </div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_quote_approval_limit" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_quote_approval_limit" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_support_team_id" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_support_team_id" class="col-lg-9"/>
+                                </div>
+                            </div>
+                        </setting>
+                        <setting string="Business Knowledge / System Prompt" invisible="not ai_cc_enabled">
+                            <div class="content-group">
+                                <field name="ai_cc_system_prompt" widget="text" class="w-100" colspan="2"/>
+                                <div class="text-muted mt8">
+                                    Business description, tone of voice, policies and rules the AI must follow.
+                                </div>
+                                <div class="mt16">
+                                    <label for="ai_cc_knowledge_enabled"/>
+                                    <field name="ai_cc_knowledge_enabled"/>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_knowledge_enabled">
+                                    <label for="ai_cc_knowledge_chunk_limit" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_knowledge_chunk_limit" class="col-lg-9"/>
+                                </div>
+                                <div class="mt8" invisible="not ai_cc_knowledge_enabled">
+                                    <label for="ai_cc_knowledge_direct_enabled"/>
+                                    <field name="ai_cc_knowledge_direct_enabled"/>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_knowledge_enabled or not ai_cc_knowledge_direct_enabled">
+                                    <label for="ai_cc_knowledge_direct_min_score" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_knowledge_direct_min_score" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted mt8" invisible="not ai_cc_knowledge_enabled">
+                                    Response priority:
+                                    <strong>Quick Answers</strong> →
+                                    <strong>Knowledge direct match</strong> →
+                                    <strong>LLM</strong> (with knowledge as context only).
+                                    Add knowledge via
+                                    <strong>AI Call Center → Configuration → Knowledge Documents</strong>:
+                                    upload PDF / Word / text files, or paste text directly.
+                                </div>
+                                <div class="mt16" invisible="not ai_cc_knowledge_enabled">
+                                    <label for="ai_cc_embedding_enabled"/>
+                                    <field name="ai_cc_embedding_enabled"/>
+                                    <div class="text-muted mt4">
+                                        Also match questions to knowledge by meaning, not just shared words
+                                        (e.g. "money back" matching a "Return Policy" section). Optional — needs
+                                        an embeddings API below; knowledge search works as before without it.
+                                    </div>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled">
+                                    <label for="ai_cc_embedding_api_url" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_embedding_api_url" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled">
+                                    <label for="ai_cc_embedding_api_key" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_embedding_api_key" password="True" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled">
+                                    <label for="ai_cc_embedding_model" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_embedding_model" class="col-lg-9"/>
+                                </div>
+                                <div class="mt16" invisible="not ai_cc_knowledge_enabled">
+                                    <label for="ai_cc_knowledge_llm_rerank_enabled"/>
+                                    <field name="ai_cc_knowledge_llm_rerank_enabled"/>
+                                    <div class="text-muted mt4">
+                                        Alternative to the embeddings option above: asks your existing chat LLM
+                                        to judge relevance instead of a separate embeddings API. No extra key
+                                        needed, but adds one extra LLM call when it runs.
+                                    </div>
+                                </div>
+                                <label for="ai_cc_escalation_keywords" class="mt16"/>
+                                <field name="ai_cc_escalation_keywords" class="w-100"/>
+                                <label for="ai_cc_frustration_keywords" class="mt16"/>
+                                <field name="ai_cc_frustration_keywords" class="w-100"/>
+                            </div>
+                        </setting>
+                        <setting string="Quick Answers &amp; Live Chat UX" invisible="not ai_cc_enabled"
+                                 help="Predefined instant replies, typing indicator, and natural message pacing.">
+                            <div class="content-group">
+                                <div class="mt8">
+                                    <label for="ai_cc_quick_answer_enabled"/>
+                                    <field name="ai_cc_quick_answer_enabled"/>
+                                </div>
+                                <div class="text-muted mt8" invisible="not ai_cc_quick_answer_enabled">
+                                    Manage rules under
+                                    <strong>AI Call Center → Configuration → Quick Answers</strong>.
+                                </div>
+                                <div class="mt16">
+                                    <label for="ai_cc_livechat_typing_enabled"/>
+                                    <field name="ai_cc_livechat_typing_enabled"/>
+                                </div>
+                                <div class="mt8">
+                                    <label for="ai_cc_instant_ack_enabled"/>
+                                    <field name="ai_cc_instant_ack_enabled"/>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_instant_ack_enabled">
+                                    <label for="ai_cc_instant_ack_text" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_instant_ack_text" class="col-lg-9"/>
+                                </div>
+                                <div class="mt8">
+                                    <label for="ai_cc_reply_chunked"/>
+                                    <field name="ai_cc_reply_chunked"/>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_reply_chunked">
+                                    <label for="ai_cc_reply_chunk_delay_ms" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_reply_chunk_delay_ms" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_livechat_typing_enabled">
+                                    <label for="ai_cc_reply_thinking_delay_ms" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_reply_thinking_delay_ms" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_livechat_typing_enabled">
+                                    <label for="ai_cc_reply_typing_per_char_ms" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_reply_typing_per_char_ms" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_reply_max_chars" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_reply_max_chars" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_reply_language" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_reply_language" class="col-lg-9" readonly="1"/>
+                                </div>
+                                <div class="mt8">
+                                    <label for="ai_cc_reply_typewriter_enabled"/>
+                                    <field name="ai_cc_reply_typewriter_enabled"/>
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_reply_typewriter_enabled">
+                                    <label for="ai_cc_reply_typewriter_ms" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_reply_typewriter_ms" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted mt8">
+                                    Each chat reply is one short message within the limit,
+                                    in the company language above. When typewriter is enabled,
+                                    the text appears letter by letter on the visitor screen.
+                                </div>
+                                <label for="ai_cc_failure_handoff_message" class="mt16"/>
+                                <field name="ai_cc_failure_handoff_message" widget="text" class="w-100"/>
+                                <div class="mt8">
+                                    <label for="ai_cc_failure_forward_operator"/>
+                                    <field name="ai_cc_failure_forward_operator"/>
+                                </div>
+                                <div class="text-muted mt8">
+                                    Used when the AI cannot answer. The customer is told a representative
+                                    is joining and the Live Chat session stays open.
+                                </div>
+                            </div>
+                        </setting>
+                    </block>
+                    <block title="WhatsApp (Meta Cloud API)" name="ai_callcenter_whatsapp_settings">
+                        <setting string="Enable WhatsApp Channel"
+                                 help="Configure Meta WhatsApp Cloud API credentials and webhook.">
+                            <field name="ai_cc_whatsapp_enabled"/>
+                            <div class="text-muted mt8">
+                                Webhook URL: <code>/pways/ai_callcenter/whatsapp/webhook</code>
+                            </div>
+                        </setting>
+                        <setting string="WhatsApp Credentials" invisible="not ai_cc_whatsapp_enabled">
+                            <div class="content-group">
+                                <div class="row mt16">
+                                    <label for="ai_cc_whatsapp_api_url" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_whatsapp_api_url" class="col-lg-9"/>
+                                </div>
+                                <div class="row">
+                                    <label for="ai_cc_whatsapp_phone_number_id" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_whatsapp_phone_number_id" class="col-lg-9"/>
+                                </div>
+                                <div class="row">
+                                    <label for="ai_cc_whatsapp_access_token" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_whatsapp_access_token" class="col-lg-9" password="True"/>
+                                </div>
+                                <div class="row">
+                                    <label for="ai_cc_whatsapp_verify_token" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_whatsapp_verify_token" class="col-lg-9" password="True"/>
+                                </div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_whatsapp_reengagement_template" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_whatsapp_reengagement_template" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted mt8">
+                                    Re-engagement template is used after Meta's 24-hour free-form messaging window closes.
+                                </div>
+                            </div>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+</odoo>

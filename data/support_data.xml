@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="support_team_default" model="ai.callcenter.support.team">
+        <field name="name">Customer Support</field>
+        <field name="sequence">10</field>
+    </record>
+
+    <record id="support_stage_new" model="ai.callcenter.support.stage">
+        <field name="name">New</field>
+        <field name="sequence">10</field>
+        <field name="team_id" ref="support_team_default"/>
+    </record>
+    <record id="support_stage_in_progress" model="ai.callcenter.support.stage">
+        <field name="name">In Progress</field>
+        <field name="sequence">20</field>
+        <field name="team_id" ref="support_team_default"/>
+    </record>
+    <record id="support_stage_waiting" model="ai.callcenter.support.stage">
+        <field name="name">Waiting on Customer</field>
+        <field name="sequence">30</field>
+        <field name="team_id" ref="support_team_default"/>
+        <field name="fold" eval="True"/>
+    </record>
+    <record id="support_stage_solved" model="ai.callcenter.support.stage">
+        <field name="name">Solved</field>
+        <field name="sequence">40</field>
+        <field name="team_id" ref="support_team_default"/>
+        <field name="is_close" eval="True"/>
+        <field name="fold" eval="True"/>
+    </record>
+    <record id="support_stage_cancelled" model="ai.callcenter.support.stage">
+        <field name="name">Cancelled</field>
+        <field name="sequence">50</field>
+        <field name="team_id" ref="support_team_default"/>
+        <field name="is_close" eval="True"/>
+        <field name="fold" eval="True"/>
+    </record>
+</odoo>

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <record id="chatbot_script_ai_callcenter_welcome" model="chatbot.script">
+            <field name="title">AI Call Center Welcome</field>
+            <field name="image_1920" type="base64" file="mail/static/src/img/odoobot.png"/>
+        </record>
+
+        <record id="chatbot_step_welcome" model="chatbot.script.step">
+            <field name="message">Hello! Welcome — how can we help you today?</field>
+            <field name="sequence">1</field>
+            <field name="step_type">text</field>
+            <field name="chatbot_script_id" ref="chatbot_script_ai_callcenter_welcome"/>
+        </record>
+
+        <record id="chatbot_step_menu" model="chatbot.script.step">
+            <field name="message">Please choose an option:</field>
+            <field name="sequence">2</field>
+            <field name="step_type">question_selection</field>
+            <field name="chatbot_script_id" ref="chatbot_script_ai_callcenter_welcome"/>
+        </record>
+
+        <record id="chatbot_answer_sales" model="chatbot.script.answer">
+            <field name="name">Sales &amp; products</field>
+            <field name="sequence">1</field>
+            <field name="script_step_id" ref="chatbot_step_menu"/>
+        </record>
+
+        <record id="chatbot_answer_support" model="chatbot.script.answer">
+            <field name="name">Support &amp; help</field>
+            <field name="sequence">2</field>
+            <field name="script_step_id" ref="chatbot_step_menu"/>
+        </record>
+
+        <record id="chatbot_answer_ai" model="chatbot.script.answer">
+            <field name="name">Ask our AI assistant</field>
+            <field name="sequence">3</field>
+            <field name="script_step_id" ref="chatbot_step_menu"/>
+        </record>
+
+        <record id="chatbot_answer_human" model="chatbot.script.answer">
+            <field name="name">Speak to a team member</field>
+            <field name="sequence">4</field>
+            <field name="script_step_id" ref="chatbot_step_menu"/>
+        </record>
+
+        <record id="chatbot_step_sales_intro" model="chatbot.script.step">
+            <field name="message">Great — I'll connect you with our AI assistant for sales and product questions.</field>
+            <field name="sequence">3</field>
+            <field name="step_type">text</field>
+            <field name="chatbot_script_id" ref="chatbot_script_ai_callcenter_welcome"/>
+            <field name="triggering_answer_ids" eval="[(4, ref('chatbot_answer_sales'))]"/>
+        </record>
+
+        <record id="chatbot_step_sales_ai" model="chatbot.script.step">
+            <field name="message">Ask me about products, pricing, or request a quotation.</field>
+            <field name="sequence">4</field>
+            <field name="step_type">forward_ai</field>
+            <field name="chatbot_script_id" ref="chatbot_script_ai_callcenter_welcome"/>
+            <field name="triggering_answer_ids" eval="[(4, ref('chatbot_answer_sales'))]"/>
+        </record>
+
+        <record id="chatbot_step_support_intro" model="chatbot.script.step">
+            <field name="message">I'll connect you with our AI assistant for support questions.</field>
+            <field name="sequence">5</field>
+            <field name="step_type">text</field>
+            <field name="chatbot_script_id" ref="chatbot_script_ai_callcenter_welcome"/>
+            <field name="triggering_answer_ids" eval="[(4, ref('chatbot_answer_support'))]"/>
+        </record>
+
+        <record id="chatbot_step_support_ai" model="chatbot.script.step">
+            <field name="message">Describe your issue and I'll do my best to help or create a support ticket.</field>
+            <field name="sequence">6</field>
+            <field name="step_type">forward_ai</field>
+            <field name="chatbot_script_id" ref="chatbot_script_ai_callcenter_welcome"/>
+            <field name="triggering_answer_ids" eval="[(4, ref('chatbot_answer_support'))]"/>
+        </record>
+
+        <record id="chatbot_step_direct_ai" model="chatbot.script.step">
+            <field name="message">I'm your AI assistant. Ask me anything — products, orders, delivery, or general questions.</field>
+            <field name="sequence">7</field>
+            <field name="step_type">forward_ai</field>
+            <field name="chatbot_script_id" ref="chatbot_script_ai_callcenter_welcome"/>
+            <field name="triggering_answer_ids" eval="[(4, ref('chatbot_answer_ai'))]"/>
+        </record>
+
+        <record id="chatbot_step_human" model="chatbot.script.step">
+            <field name="sequence">8</field>
+            <field name="step_type">forward_operator</field>
+            <field name="chatbot_script_id" ref="chatbot_script_ai_callcenter_welcome"/>
+            <field name="triggering_answer_ids" eval="[(4, ref('chatbot_answer_human'))]"/>
+        </record>
+
+        <record id="default_param_chatbot_script" model="ir.config_parameter">
+            <field name="key">pways_ai_callcenter.chatbot_script_id</field>
+            <field name="value" eval="str(ref('chatbot_script_ai_callcenter_welcome'))"/>
+        </record>
+
+        <record id="default_param_livechat_mode" model="ir.config_parameter">
+            <field name="key">pways_ai_callcenter.livechat_mode</field>
+            <field name="value">hybrid_chatbot</field>
+        </record>
+
+    </data>
+</odoo>

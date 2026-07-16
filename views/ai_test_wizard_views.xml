@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ai_test_wizard_form" model="ir.ui.view">
+        <field name="name">ai.callcenter.test.wizard.form</field>
+        <field name="model">ai.callcenter.test.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Test the AI Agent">
+                <group>
+                    <field name="partner_id"/>
+                    <field name="test_message" placeholder="e.g. Hi, do you have the blue widget in stock and how much is it?"/>
+                </group>
+                <group string="AI Response" invisible="not ai_reply">
+                    <field name="ai_reply"/>
+                    <field name="ai_intent"/>
+                    <field name="ai_confidence" widget="percentage"/>
+                </group>
+                <footer>
+                    <button name="action_run_test" string="Ask the AI" type="object" class="btn-primary"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ai_test_wizard" model="ir.actions.act_window">
+        <field name="name">Test the AI Agent</field>
+        <field name="res_model">ai.callcenter.test.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

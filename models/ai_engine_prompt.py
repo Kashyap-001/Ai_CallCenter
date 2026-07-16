@@ -1,0 +1,237 @@
+# -*- coding: utf-8 -*-
+"""System prompt, knowledge snippets, and LLM context building."""
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+from odoo.tools import config as odoo_config
+from odoo.tools import html2plaintext
+
+from odoo.addons.pways_ai_callcenter.models.engine_constants import (
+    DEFAULT_REPLY_MAX_CHARS,
+    RESPONSE_SCHEMA_INSTRUCTIONS,
+)
+from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+
+class AICallcenterEngine(models.AbstractModel):
+    _inherit = "ai.callcenter.engine"
+
+    def _has_relevant_knowledge(self, body_text, config):
+        if not config.get("knowledge_enabled"):
+            return False
+        snippet = self._build_knowledge_snippet(body_text, config)
+        return bool(snippet and snippet != "None")
+
+    def _build_reply_limit_instruction(self, config):
+        max_chars = self._get_reply_max_chars(config)
+        return (
+            f"REPLY CHARACTER LIMIT: {max_chars} characters maximum in the reply field. "
+            "Answer the customer's question properly and completely within this limit — "
+            "use the space you need; do not give vague or incomplete answers."
+        )
+
+    def _build_grounding_guard(self, body, config, partner):
+        max_chars = self._get_reply_max_chars(config)
+        lines = [
+            self._build_reply_limit_instruction(config),
+            "Answer ONLY from Odoo data below (business knowledge, knowledge excerpts, "
+            "product catalog, customer Odoo data). Give a proper direct reply to the question.",
+            f"One message, under {max_chars} characters, complete sentences, sweet polite tone.",
+            "Give a DIRECT answer only — never options, menus, numbered lists, or 'choose/select' phrasing.",
+            "Process: read Odoo data → write full_answer → write reply as a proper direct answer within the limit.",
+        ]
+        if not self._has_relevant_knowledge(body or "", config):
+            lines.append(
+                "No knowledge document excerpt matched this question. Still answer properly from "
+                "business knowledge, product catalog, or customer data when those sections contain the answer."
+            )
+        return "\n".join(lines)
+
+    def _build_history(self, conversation, limit=12):
+        messages = conversation.message_ids[-limit:]
+        history = []
+        for m in messages:
+            role = "assistant" if m.author_type in ("ai", "human_agent") else "user"
+            history.append({"role": role, "content": m.body or ""})
+        return history
+
+    def _build_catalog_snippet(self, body_text, limit=15):
+        Product = self.env["product.product"].sudo()
+        tokens = self.env["ai.callcenter.knowledge.chunk"]._tokenize_query(body_text)
+        products = Product.browse()
+        if tokens:
+            domain = [("sale_ok", "=", True)] + ["|"] * (len(tokens) - 1) + [
+                ("name", "ilike", token) for token in tokens
+            ]
+            products = Product.search(domain, limit=limit)
+        if not products:
+            products = Product.search([("sale_ok", "=", True)], limit=limit)
+        has_stock_field = "qty_available" in Product._fields
+        lines = []
+        for p in products:
+            line = f"- {p.name} | price: {p.list_price} {p.currency_id.name} | ref: {p.default_code or ''}"
+            if has_stock_field:
+                line += f" | in stock: {p.qty_available:g}"
+            lines.append(line)
+        return "\n".join(lines)
+
+    def _build_open_tickets_snippet(self, partner):
+        if not partner:
+            return "None"
+        Ticket = self.env["ai.callcenter.support.ticket"].sudo()
+        tickets = Ticket.search(
+            [("partner_id", "=", partner.id), ("stage_id.is_close", "=", False)], limit=5
+        )
+        if not tickets:
+            return "None"
+        return "\n".join(f"- #{t.id} [{t.priority}] {t.name}" for t in tickets)
+
+    def _build_customer_data_snippet(self, partner, body, config):
+        """Load customer-related Odoo records from configurable model access rules."""
+        if not config.get("data_access_enabled", True):
+            return "OPEN SUPPORT TICKETS FOR THIS CUSTOMER:\n" + self._build_open_tickets_snippet(partner)
+        snippet = (
+            self.env["ai.callcenter.data.access"]
+            .sudo()
+            .build_all_snippets(partner, body_text=body, company_id=self.env.company.id)
+        )
+        return "CUSTOMER ODOO DATA (configured models):\n" + (snippet or "None")
+
+    def _build_response_schema_instructions(self, config):
+        """Base JSON schema plus dynamic create actions from AI Data Access config."""
+        instructions = RESPONSE_SCHEMA_INSTRUCTIONS
+        if not config.get("data_access_enabled", True):
+            return instructions
+        create_configs = (
+            self.env["ai.callcenter.data.access"]
+            .sudo()
+            .get_active_configs(company_id=self.env.company.id, access_mode="read_create")
+        )
+        if not create_configs:
+            return instructions
+        action_keys = sorted({c.create_action_key for c in create_configs if c.create_action_key})
+        legacy = ["none", "create_quote", "create_ticket", "escalate"]
+        all_actions = legacy + [k for k in action_keys if k not in legacy]
+        actions_text = ", ".join(all_actions)
+        create_lines = [
+            "",
+            "CONFIGURED CREATE ACTIONS:",
+            f'- Set "action" to one of: {actions_text}.',
+            '- For configured create actions, include "create_vals": {"field": "value"} '
+            "with fields allowed on that model.",
+        ]
+        for access in create_configs:
+            fields_list = access.create_field_names or ""
+            create_lines.append(
+                f'- action "{access.create_action_key}" → create {access.model_id.name} '
+                f"(fields: {fields_list or 'see create config'}). "
+                f"{access.prompt_description or ''}".strip()
+            )
+        return instructions + "\n".join(create_lines)
+
+    def _create_via_data_access(self, action_key, conversation, partner, config, ai_data):
+        """Create a record using AI Data Access configuration."""
+        access = (
+            self.env["ai.callcenter.data.access"]
+            .sudo()
+            .find_create_config(action_key, company_id=self.env.company.id)
+        )
+        if not access:
+            return None
+
+        create_vals = dict(ai_data.get("create_vals") or {})
+        if action_key == "create_ticket":
+            create_vals.setdefault("name", ai_data.get("ticket_category") or "Customer Query via AI Agent")
+            create_vals.setdefault(
+                "description", ai_data.get("ticket_summary") or ai_data.get("reply") or ""
+            )
+            priority = str(ai_data.get("ticket_priority") or "1")
+            if priority in ("0", "1", "2", "3"):
+                create_vals.setdefault("priority", priority)
+            create_vals.setdefault("category", ai_data.get("ticket_category") or "")
+
+        team_id = config.get("support_team_id")
+        if team_id and access.model_name == "ai.callcenter.support.ticket":
+            create_vals.setdefault("team_id", int(team_id))
+
+        return access.execute_create(partner, conversation, create_vals)
+
+    def _rerank_chunks_with_llm(self, chunks, query, config, limit):
+        """LLM-as-judge reranking: ask the already-configured chat LLM to pick the most
+        relevant sections from the keyword-matched shortlist. No separate embeddings key —
+        reuses the existing chat provider. Falls back to the keyword order on any failure."""
+        if len(chunks) <= limit:
+            return chunks
+        candidates_text = "\n".join(
+            f"{i}. {chunk.name}: {(chunk.content or chunk.question_text or '')[:200]}"
+            for i, chunk in enumerate(chunks)
+        )
+        judge_prompt = (
+            "You are ranking knowledge-base sections by relevance to a customer question. "
+            "Reply with ONLY JSON, no other text.\n\n"
+            f"Customer question: {query}\n\nCandidate sections:\n{candidates_text}\n\n"
+            f'JSON format: {{"relevant_ids": [up to {limit} candidate numbers above, most relevant first]}}'
+        )
+        result, error = self._call_llm(config, judge_prompt, [{"role": "user", "content": query}])
+        if error or not result or not isinstance(result.get("relevant_ids"), list):
+            return chunks[:limit]
+        ranked_ids = []
+        for raw_idx in result["relevant_ids"][:limit]:
+            try:
+                ranked_ids.append(chunks[int(raw_idx)].id)
+            except (ValueError, IndexError, TypeError):
+                continue
+        if not ranked_ids:
+            return chunks[:limit]
+        return self.env["ai.callcenter.knowledge.chunk"].browse(ranked_ids)
+
+    def _build_knowledge_snippet(self, body_text, config):
+        if not config.get("knowledge_enabled"):
+            return "None (knowledge base disabled in Settings)."
+        limit = max(1, min(int(config.get("knowledge_chunk_limit") or 8), 20))
+        rerank_enabled = config.get("knowledge_llm_rerank_enabled")
+        fetch_limit = limit * 3 if rerank_enabled else limit
+        chunks = (
+            self.env["ai.callcenter.knowledge.chunk"]
+            .sudo()
+            .search_relevant(body_text, limit=fetch_limit, company_id=self.env.company.id)
+        )
+        if not chunks:
+            return "None"
+        if rerank_enabled:
+            chunks = self._rerank_chunks_with_llm(chunks, body_text, config, limit)
+        else:
+            chunks = chunks[:limit]
+        parts = []
+        for chunk in chunks:
+            if chunk.chunk_type == "qa" and chunk.document_id.content_type == "mcq":
+                answer = chunk.resolve_answer_text()
+                question = (chunk.question_text or "").strip()
+                parts.append(
+                    f"### {chunk.name}\nQuestion: {question}\nAnswer: {answer}"
+                )
+            elif chunk.chunk_type == "qa":
+                parts.append(
+                    f"### {chunk.name}\nQuestion: {chunk.question_text}\n"
+                    f"Answer: {chunk.answer_text or chunk.content}"
+                )
+            else:
+                parts.append(f"### {chunk.name}\n{chunk.content}")
+        return "\n\n".join(parts)
+
+    def _build_system_prompt(self, config, body, partner):
+        return "\n\n".join(
+            [
+                config["system_prompt"] or "",
+                self._build_language_instruction(config),
+                self._build_grounding_guard(body, config, partner),
+                self._build_response_schema_instructions(config),
+                "PRODUCT CATALOG USAGE: Use catalog data only to answer the specific product or price "
+                "the customer asked about. Do NOT list multiple products as options.",
+                "KNOWLEDGE DOCUMENT EXCERPTS (search results for this question):\n"
+                + self._build_knowledge_snippet(body or "", config),
+                "PRODUCT CATALOG SNIPPET:\n" + self._build_catalog_snippet(body or ""),
+                self._build_customer_data_snippet(partner, body or "", config),
+            ]
+        )
+
+apply_method_logging(AICallcenterEngine)

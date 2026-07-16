@@ -1,0 +1,140 @@
+# -*- coding: utf-8 -*-
+"""Live Chat typing, message delivery, and WhatsApp outbound for the AI engine."""
+import logging
+import re
+import time
+
+from odoo import _, api, fields, models
+from odoo.tools import config as odoo_config
+
+from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+_logger = logging.getLogger(__name__)
+
+
+class AICallcenterEngine(models.AbstractModel):
+    _inherit = "ai.callcenter.engine"
+
+    # ------------------------------------------------------------------
+    # Reply delivery - aware of WhatsApp's 24h free-form messaging window
+    # ------------------------------------------------------------------
+    def _within_whatsapp_window(self, conversation, hours=24):
+        if not conversation.last_customer_message_at:
+            return False
+        delta = fields.Datetime.now() - conversation.last_customer_message_at
+        return delta.total_seconds() < hours * 3600
+
+    def _deliver_reply(
+        self,
+        conversation,
+        partner,
+        channel,
+        channel_type,
+        reply,
+        config,
+        typing_already_visible=False,
+    ):
+        reply = self._format_chat_reply(reply, config)
+        if channel_type == "livechat":
+            author = channel.livechat_operator_id if channel.livechat_operator_id else False
+            chunks = [reply] if reply else []
+            delay = max(0.4, (config.get("reply_chunk_delay_ms") or 900) / 1000.0)
+
+            try:
+                for index, chunk in enumerate(chunks):
+                    if not chunk:
+                        continue
+                    self._pause_with_typing(
+                        channel,
+                        config,
+                        chunk,
+                        typing_already_visible=typing_already_visible and index == 0,
+                    )
+                    posted = channel.sudo().message_post(
+                        body=chunk,
+                        message_type="comment",
+                        subtype_xmlid="mail.mt_comment",
+                        author_id=author.id if author else False,
+                        ai_cc_typewriter=bool(config.get("reply_typewriter_enabled", True)),
+                    )
+                    self._flush_livechat_bus()
+                    if index < len(chunks) - 1:
+                        self._sleep_if_live(delay)
+            finally:
+                self._set_livechat_typing(channel, False)
+            return
+        if channel_type == "whatsapp":
+            self._deliver_whatsapp_reply(conversation, partner, reply, config)
+
+    def _deliver_whatsapp_reply(self, conversation, partner, reply, config):
+        if self._within_whatsapp_window(conversation):
+            self._deliver_whatsapp_message(conversation, partner, reply)
+            return
+        self._send_whatsapp_reengagement(conversation, partner, reply, config)
+
+    def _deliver_whatsapp_message(self, conversation, partner, reply):
+        api = self.env["ai.callcenter.whatsapp.api"].sudo()
+        phone = api.get_partner_phone(partner)
+        if not phone:
+            _logger.warning(
+                "AI Call Center: cannot deliver WhatsApp reply for conversation %s - no phone on partner %s",
+                conversation.id,
+                partner.id,
+            )
+            return
+        try:
+            api.send_message(phone, reply)
+        except Exception:
+            _logger.exception(
+                "AI Call Center: failed to send WhatsApp message for conversation %s",
+                conversation.id,
+            )
+            conversation.action_escalate()
+
+    def _send_whatsapp_reengagement(self, conversation, partner, reply, config):
+        template_name = config.get("whatsapp_reengagement_template")
+        if not template_name or not partner:
+            _logger.warning(
+                "AI Call Center: WhatsApp 24h window expired for conversation %s and no "
+                "re-engagement template is configured (Settings > AI Call Center). "
+                "Reply was not delivered: %s",
+                conversation.id,
+                reply,
+            )
+            conversation.action_escalate()
+            self.env["ai.callcenter.message"].create(
+                {
+                    "conversation_id": conversation.id,
+                    "author_type": "ai",
+                    "body": "Could not deliver reply: WhatsApp 24h window has expired and no "
+                            "re-engagement template is configured. Escalated to a human.",
+                    "action_taken": "escalate_no_template",
+                }
+            )
+            return
+
+        api = self.env["ai.callcenter.whatsapp.api"].sudo()
+        phone = api.get_partner_phone(partner)
+        if not phone:
+            conversation.action_escalate()
+            return
+
+        try:
+            lang_code = config.get("company_lang_code") or "en_US"
+            api.send_template(phone, template_name, reply, language_code=lang_code)
+            self.env["ai.callcenter.message"].create(
+                {
+                    "conversation_id": conversation.id,
+                    "author_type": "ai",
+                    "body": reply,
+                    "action_taken": "whatsapp_template_reengagement",
+                }
+            )
+        except Exception:
+            _logger.exception(
+                "AI Call Center: failed to send WhatsApp re-engagement template for conversation %s",
+                conversation.id,
+            )
+            conversation.action_escalate()
+
+apply_method_logging(AICallcenterEngine)

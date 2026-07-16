@@ -1,0 +1,102 @@
+# -*- coding: utf-8 -*-
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged("post_install", "-at_install")
+class TestDataAccess(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.customer = cls.env["res.partner"].create({"name": "Data Access Customer"})
+        cls.access_model = cls.env["ai.callcenter.data.access"].sudo()
+
+    def test_sale_order_read_snippet_for_partner(self):
+        if "sale.order" not in self.env:
+            self.skipTest("sale module required")
+        order = self.env["sale.order"].sudo().create({
+            "partner_id": self.customer.id,
+            "ai_generated": True,
+        })
+        access = self.access_model.search([
+            ("model_name", "=", "sale.order"),
+            ("access_mode", "=", "read"),
+        ], limit=1)
+        if not access:
+            model = self.env["ir.model"].sudo().search([("model", "=", "sale.order")], limit=1)
+            access = self.access_model.create({
+                "name": "Test Sales Orders",
+                "model_id": model.id,
+                "access_mode": "read",
+                "partner_field": "partner_id",
+                "field_names": "name,state,amount_total",
+            })
+        snippet = access.build_snippet(self.customer, body_text=order.name)
+        self.assertIn(order.name, snippet)
+
+    def test_create_ticket_via_data_access(self):
+        access = self.access_model.search([
+            ("create_action_key", "=", "create_ticket"),
+        ], limit=1)
+        self.assertTrue(access)
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": self.customer.id,
+            "channel_type": "livechat",
+        })
+        ticket = access.execute_create(
+            self.customer,
+            conversation,
+            {"name": "Billing issue", "description": "Customer cannot pay invoice.", "priority": "2"},
+        )
+        self.assertTrue(ticket)
+        self.assertEqual(ticket.partner_id, self.customer)
+        self.assertTrue(ticket.ai_generated)
+
+    def test_build_all_snippets_enabled(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.data_access_enabled", "True")
+        engine = self.env["ai.callcenter.engine"].sudo()
+        config = engine._get_config()
+        snippet = engine._build_customer_data_snippet(self.customer, "order status", config)
+        self.assertIn("CUSTOMER ODOO DATA", snippet)
+
+    def test_ensure_delivery_access_idempotent(self):
+        if "stock.picking" not in self.env:
+            self.skipTest("stock module required")
+        self.access_model._ensure_delivery_access()
+        self.assertEqual(self.access_model.search_count([("model_name", "=", "stock.picking")]), 1)
+        self.access_model._ensure_delivery_access()
+        self.assertEqual(self.access_model.search_count([("model_name", "=", "stock.picking")]), 1)
+
+    def test_ensure_invoice_access_idempotent(self):
+        if "account.move" not in self.env:
+            self.skipTest("account module required")
+        self.access_model._ensure_invoice_access()
+        self.assertEqual(self.access_model.search_count([("model_name", "=", "account.move")]), 1)
+        self.access_model._ensure_invoice_access()
+        self.assertEqual(self.access_model.search_count([("model_name", "=", "account.move")]), 1)
+
+    def test_build_snippet_falls_back_to_recent_records_on_no_token_match(self):
+        if "account.move" not in self.env:
+            self.skipTest("account module required")
+        self.access_model._ensure_invoice_access()
+        access = self.access_model.search([("model_name", "=", "account.move")], limit=1)
+        invoice = self.env["account.move"].sudo().create({
+            "move_type": "out_invoice",
+            "partner_id": self.customer.id,
+            "invoice_line_ids": [(0, 0, {"name": "Test line", "quantity": 1, "price_unit": 10.0})],
+        })
+        invoice.action_post()
+        # A natural-language question never contains the literal invoice number, so the
+        # token-match domain finds nothing — build_snippet must fall back to recent records
+        # instead of silently reporting "None".
+        snippet = access.build_snippet(self.customer, body_text="what's my invoice status")
+        self.assertIn(invoice.name, snippet)
+
+    def test_ensure_partner_notes_access_scopes_to_customer(self):
+        self.access_model._ensure_partner_notes_access()
+        access = self.access_model.search([("model_name", "=", "res.partner")], limit=1)
+        self.assertTrue(access)
+        self.customer.write({"comment": "VIP customer, handle with care."})
+        snippet = access.build_snippet(self.customer, body_text="")
+        self.assertIn("VIP customer", snippet)

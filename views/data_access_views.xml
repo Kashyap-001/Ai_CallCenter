@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="action_data_access" model="ir.actions.act_window">
+        <field name="name">AI Data Access</field>
+        <field name="res_model">ai.callcenter.data.access</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Configure which Odoo models the AI can read
+            </p>
+            <p>
+                Define models the AI may read for customer-related questions, and which models
+                it may also create records in. Add new models here without code changes.
+            </p>
+        </field>
+    </record>
+
+    <record id="view_data_access_list" model="ir.ui.view">
+        <field name="name">ai.callcenter.data.access.list</field>
+        <field name="model">ai.callcenter.data.access</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="model_id"/>
+                <field name="access_mode"/>
+                <field name="partner_field"/>
+                <field name="create_action_key"/>
+                <field name="search_limit"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_data_access_form" model="ir.ui.view">
+        <field name="name">ai.callcenter.data.access.form</field>
+        <field name="model">ai.callcenter.data.access</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger"
+                            invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Customer Sales Orders"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="model_id" options="{'no_create': True}"/>
+                            <field name="access_mode" widget="radio"/>
+                            <field name="partner_field"/>
+                            <field name="company_field"/>
+                            <field name="search_limit"/>
+                            <field name="sequence"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="field_names" placeholder="name,state,amount_total,date_order"/>
+                            <field name="search_message_fields" placeholder="name,display_name"/>
+                            <field name="domain_filter" placeholder="[('state', '!=', 'cancel')]"/>
+                            <field name="create_action_key"
+                                   invisible="access_mode != 'read_create'"
+                                   required="access_mode == 'read_create'"/>
+                            <field name="create_field_names"
+                                   invisible="access_mode != 'read_create'"
+                                   placeholder="name,description,priority"/>
+                            <field name="create_defaults"
+                                   invisible="access_mode != 'read_create'"
+                                   widget="text"/>
+                        </group>
+                    </group>
+                    <field name="prompt_description"
+                           placeholder="Explain to the AI what this data is for, e.g. Use for order status questions."/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_data_access_search" model="ir.ui.view">
+        <field name="name">ai.callcenter.data.access.search</field>
+        <field name="model">ai.callcenter.data.access</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="model_id"/>
+                <field name="create_action_key"/>
+                <filter string="Read only" name="read" domain="[('access_mode', '=', 'read')]"/>
+                <filter string="Read and create" name="read_create" domain="[('access_mode', '=', 'read_create')]"/>
+                <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter string="Model" name="group_model" context="{'group_by': 'model_id'}"/>
+                    <filter string="Access" name="group_access" context="{'group_by': 'access_mode'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+</odoo>

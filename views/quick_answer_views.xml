@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="action_quick_answer" model="ir.actions.act_window">
+        <field name="name">Quick Answers</field>
+        <field name="res_model">ai.callcenter.quick.answer</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create your first quick answer
+            </p>
+            <p>
+                Predefined replies for common questions (hours, pricing menu, contact).
+                Matched instantly — no LLM call required.
+            </p>
+        </field>
+    </record>
+
+    <record id="view_quick_answer_list" model="ir.ui.view">
+        <field name="name">ai.callcenter.quick.answer.list</field>
+        <field name="model">ai.callcenter.quick.answer</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="trigger_type"/>
+                <field name="trigger_value"/>
+                <field name="channel_scope"/>
+                <field name="skip_llm"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_quick_answer_form" model="ir.ui.view">
+        <field name="name">ai.callcenter.quick.answer.form</field>
+        <field name="model">ai.callcenter.quick.answer</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Opening hours"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="sequence"/>
+                            <field name="trigger_type"/>
+                            <field name="trigger_value"
+                                   placeholder="e.g. hours, open, 1, ^hello.*"/>
+                            <field name="channel_scope"/>
+                        </group>
+                        <group>
+                            <field name="skip_llm"/>
+                            <field name="active"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <label for="reply" string="Predefined Reply"/>
+                    <field name="reply" widget="text" placeholder="The exact message sent to the customer..."/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_quick_answer_search" model="ir.ui.view">
+        <field name="name">ai.callcenter.quick.answer.search</field>
+        <field name="model">ai.callcenter.quick.answer</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="trigger_value"/>
+                <filter string="Active" name="active" domain="[('active', '=', True)]"/>
+                <group>
+                    <filter string="Channel" name="group_channel" context="{'group_by': 'channel_scope'}"/>
+                    <filter string="Match Type" name="group_trigger" context="{'group_by': 'trigger_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+</odoo>

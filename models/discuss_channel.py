@@ -1,0 +1,306 @@
+# -*- coding: utf-8 -*-
+import logging
+import re
+
+from odoo import api, fields, models
+from odoo.addons.mail.tools.discuss import Store
+
+_logger = logging.getLogger(__name__)
+
+AI_CHANNEL_TYPES = ("livechat",)
+
+
+class DiscussChannel(models.Model):
+    _inherit = "discuss.channel"
+
+    ai_cc_active = fields.Boolean(
+        string="AI Assistant Active",
+        default=False,
+        help="When set, inbound customer messages on this Live Chat channel "
+             "are handled by the PWays AI agent (after the welcome chatbot menu).",
+    )
+    ai_cc_typewriter_enabled = fields.Boolean(
+        compute="_compute_ai_cc_typewriter_settings",
+        help="Live Chat typewriter effect enabled (from AI Call Center settings).",
+    )
+    ai_cc_typewriter_ms = fields.Integer(
+        compute="_compute_ai_cc_typewriter_settings",
+        help="Milliseconds per character for the on-screen typewriter effect.",
+    )
+
+    @api.depends()
+    def _compute_ai_cc_typewriter_settings(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        enabled = icp.get_param(
+            "pways_ai_callcenter.reply_typewriter_enabled", "True"
+        ) in ("True", "1", True)
+        ms = max(10, min(int(icp.get_param("pways_ai_callcenter.reply_typewriter_ms", 28) or 28), 120))
+        for channel in self:
+            channel.ai_cc_typewriter_enabled = enabled
+            channel.ai_cc_typewriter_ms = ms
+
+    def _get_message_create_valid_field_names(self):
+        """Allow AI engine to mark typewriter replies at message creation time."""
+        return super()._get_message_create_valid_field_names() | {"ai_cc_typewriter"}
+
+    def message_post(self, *, message_type="notification", partner_ids=None, **kwargs):
+        message = super().message_post(
+            message_type=message_type,
+            partner_ids=partner_ids,
+            **kwargs,
+        )
+
+        try:
+            self._pways_ai_maybe_reply(message, message_type)
+        except Exception:
+            _logger.exception(
+                "AI Call Center: failed to process inbound message on channel %s", self.id
+            )
+
+        return message
+
+    def _pways_ai_get_livechat_mode(self):
+        return (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("pways_ai_callcenter.livechat_mode", "hybrid_chatbot")
+        )
+
+    def _pways_ai_is_enabled(self):
+        enabled = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("pways_ai_callcenter.enabled", "False")
+        )
+        return enabled in ("True", "1")
+
+    def _pways_has_human_operator(self):
+        """Return True once a real human agent (not the chatbot) owns the session."""
+        self.ensure_one()
+        bot_partners = self.env["res.partner"]
+        bot_members = self.channel_member_ids.filtered(
+            lambda m: m.livechat_member_type == "bot"
+        )
+        bot_partners |= bot_members.partner_id
+        if self.chatbot_message_ids:
+            bot_partners |= self.chatbot_message_ids.mapped(
+                "script_step_id.chatbot_script_id.operator_partner_id"
+            )
+        if not bot_partners and self.ai_cc_active and self.livechat_operator_id:
+            bot_partners = self.livechat_operator_id
+
+        human_agent_history = self.livechat_agent_history_ids.filtered(
+            lambda h: h.livechat_member_type == "agent"
+            and h.partner_id not in bot_partners
+            and h.partner_id.user_ids
+        )
+        if human_agent_history:
+            return True
+
+        operator = self.livechat_operator_id
+        if (
+            operator
+            and operator.user_ids
+            and operator not in bot_partners
+            and self.channel_member_ids.filtered(
+                lambda m: m.partner_id == operator and m.livechat_member_type == "agent"
+            )
+        ):
+            return True
+        return False
+
+    def _pways_ai_should_handle_livechat(self):
+        """Return True when this channel should enqueue messages for the AI engine."""
+        self.ensure_one()
+        if not self._pways_ai_is_enabled():
+            return False
+        if self.channel_type not in AI_CHANNEL_TYPES:
+            return False
+        if self._pways_has_human_operator():
+            return False
+        if self.chatbot_current_step_id:
+            step = self.chatbot_current_step_id
+            if step.step_type != "forward_ai":
+                return False
+        mode = self._pways_ai_get_livechat_mode()
+        if mode == "ai_only":
+            return True
+        return bool(self.ai_cc_active)
+
+    def _to_store_defaults(self, target):
+        return super()._to_store_defaults(target) + [
+            Store.Attr(
+                "ai_cc_active",
+                predicate=lambda channel: channel.channel_type == "livechat",
+            ),
+            Store.Attr(
+                "ai_cc_typewriter_enabled",
+                predicate=lambda channel: channel.channel_type == "livechat",
+            ),
+            Store.Attr(
+                "ai_cc_typewriter_ms",
+                predicate=lambda channel: channel.channel_type == "livechat",
+            ),
+        ]
+
+    def _pways_activate_ai_mode(self):
+        """Leave the scripted chatbot UI and keep the session open for AI replies."""
+        self.ensure_one()
+        self.sudo().write({
+            "ai_cc_active": True,
+            "chatbot_current_step_id": False,
+        })
+        Store(bus_channel=self).add(
+            self,
+            ["ai_cc_active", "ai_cc_typewriter_enabled", "ai_cc_typewriter_ms"],
+        ).bus_send()
+
+    def _pways_forward_ai_assistant(self, chatbot_script_step):
+        """Hand off from the scripted chatbot to the PWays AI agent."""
+        self.ensure_one()
+        handoff_html = (
+            chatbot_script_step.message
+            or "I'm your AI assistant. Ask me anything — I can help with products, "
+               "orders, and support questions."
+        )
+        message = self._chatbot_post_message(
+            chatbot_script_step.chatbot_script_id,
+            handoff_html,
+        )
+        self._pways_activate_ai_mode()
+        return message
+
+    def _pways_ai_deactivate(self):
+        self.write({"ai_cc_active": False})
+
+    def _pways_handoff_to_human_agent(self, customer_message, forward_operator=True):
+        """Post a handoff message and try to connect a human live chat operator.
+
+        Returns True when a human operator actually joined the channel.
+        """
+        self.ensure_one()
+        human_before = self._pways_has_human_operator()
+
+        author = self.livechat_operator_id if self.livechat_operator_id else False
+        self.sudo().message_post(
+            body=customer_message,
+            message_type="comment",
+            subtype_xmlid="mail.mt_comment",
+            author_id=author.id if author else False,
+        )
+
+        if not forward_operator or not self.livechat_channel_id:
+            if self.channel_type == "livechat" and not self.livechat_end_dt:
+                self.sudo().write({"livechat_status": "need_help"})
+            return False
+
+        self.sudo().write({"chatbot_current_step_id": False})
+        self.sudo()._forward_human_operator()
+        if self._pways_has_human_operator() and not human_before:
+            self._pways_ai_deactivate()
+            return True
+
+        if getattr(self, "livechat_failure", None) == "no_agent" and not self.livechat_end_dt:
+            self.sudo().write({"livechat_status": "need_help"})
+        return False
+
+    def _pways_ai_set_typing(self, is_typing):
+        """Show or hide the Live Chat typing indicator for the bot operator."""
+        self.ensure_one()
+        if self.channel_type != "livechat":
+            return
+        bot_partner = self.livechat_operator_id
+        if not bot_partner:
+            return
+        member = self.channel_member_ids.filtered(lambda m: m.partner_id == bot_partner)[:1]
+        if member:
+            member.sudo()._notify_typing(is_typing)
+
+    def _to_store(self, store, fields):
+        super()._to_store(store, fields)
+
+    def _pways_ai_resolve_customer_partner(self, message):
+        """Resolve the customer partner for Odoo 19 livechat (partner or guest authors)."""
+        self.ensure_one()
+        author = message.author_id
+        if author and not author.user_ids:
+            return author
+
+        guest = message.author_guest_id
+        if guest:
+            if guest.email:
+                partner = self.env["res.partner"].sudo().search(
+                    [("email", "=ilike", guest.email)], limit=1
+                )
+                if partner:
+                    return partner
+            return self.env["res.partner"].sudo().create({
+                "name": guest.name or "Live Chat Visitor",
+                "email": guest.email or False,
+                "comment": "Auto-created from Live Chat guest session.",
+            })
+
+        if hasattr(self, "livechat_customer_partner_ids"):
+            partner = self.livechat_customer_partner_ids[:1]
+            if partner:
+                return partner
+
+        customer_partners = self.channel_partner_ids.filtered(lambda p: not p.user_ids)
+        return customer_partners[:1] if customer_partners else self.env["res.partner"]
+
+    def _pways_ai_is_bot_author(self, author):
+        if not author:
+            return False
+        if self.livechat_operator_id and author == self.livechat_operator_id:
+            return True
+        if self.chatbot_message_ids:
+            bot_partners = self.chatbot_message_ids.mapped(
+                "script_step_id.chatbot_script_id.operator_partner_id"
+            )
+            if author in bot_partners:
+                return True
+        return False
+
+    def _pways_ai_maybe_reply(self, message, message_type):
+        self.ensure_one()
+        if not message:
+            return
+
+        if self.channel_type not in AI_CHANNEL_TYPES:
+            return
+
+        if not self._pways_ai_should_handle_livechat():
+            return
+
+        if message_type in ("notification", "user_notification"):
+            return
+        if message.message_type in ("notification", "user_notification"):
+            return
+
+        author = message.author_id
+        if author and author.user_ids:
+            return
+        if self._pways_ai_is_bot_author(author):
+            return
+
+        body = message.body or ""
+        plain_body = re.sub("<[^<]+?>", " ", body).strip()
+        if not plain_body:
+            return
+
+        partner = self._pways_ai_resolve_customer_partner(message)
+
+        self.env["ai.callcenter.queue"].sudo().create({
+            "partner_id": partner.id if partner else False,
+            "channel_id": self.id,
+            "channel_type": "livechat",
+            "body": plain_body,
+        })
+        cron = self.env.ref("pways_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
+        if cron:
+            cron.sudo()._trigger()
+
+
+from .log_utils import apply_method_logging
+
+apply_method_logging(DiscussChannel)

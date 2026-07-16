@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <function model="ai.callcenter.data.access" name="_ensure_sale_order_access"/>
+    <function model="ai.callcenter.data.access" name="_ensure_delivery_access"/>
+    <function model="ai.callcenter.data.access" name="_ensure_invoice_access"/>
+    <function model="ai.callcenter.data.access" name="_ensure_partner_notes_access"/>
+</odoo>

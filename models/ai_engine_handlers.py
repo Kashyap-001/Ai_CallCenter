@@ -1,0 +1,140 @@
+# -*- coding: utf-8 -*-
+"""Live Chat typing, message delivery, and WhatsApp outbound for the AI engine."""
+import logging
+import re
+import time
+
+from odoo import _, api, fields, models
+from odoo.tools import config as odoo_config
+
+from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+_logger = logging.getLogger(__name__)
+
+
+class AICallcenterEngine(models.AbstractModel):
+    _inherit = "ai.callcenter.engine"
+
+    def _handle_quick_answer(
+        self, conversation, partner, channel, channel_type, body, config, typing_already_visible=False
+    ):
+        if not config.get("quick_answer_enabled", True):
+            return False
+        quick = (
+            self.env["ai.callcenter.quick.answer"]
+            .sudo()
+            .match_message(body, channel_type, company_id=self.env.company.id)
+        )
+        if not quick:
+            return False
+
+        full_reply = (quick.reply or "").strip()
+        reply = self._compose_customer_reply(full_reply, full_reply, body, config)
+        self._log_ai_message(
+            conversation,
+            reply,
+            action_taken=f"quick_answer:{quick.id}",
+            full_body=full_reply if full_reply != reply else None,
+        )
+        self._deliver_reply(
+            conversation,
+            partner,
+            channel,
+            channel_type,
+            reply,
+            config,
+            typing_already_visible=typing_already_visible,
+        )
+        return reply
+
+    def _handle_knowledge_option_answer(
+        self, conversation, partner, channel, channel_type, body, config, typing_already_visible=False
+    ):
+        """Reply from a knowledge Options menu when customer picks a number or label."""
+        if not config.get("knowledge_enabled") or not config.get("knowledge_direct_enabled", True):
+            return False
+
+        option_chunk = (
+            self.env["ai.callcenter.knowledge.chunk"]
+            .sudo()
+            .find_option_match(body, company_id=self.env.company.id)
+        )
+        if not option_chunk:
+            return False
+
+        full_answer = (option_chunk.content or "").strip()
+        reply = self._format_chat_reply(full_answer, config)
+        if not reply:
+            return False
+
+        self._log_ai_message(
+            conversation,
+            reply,
+            action_taken=f"knowledge_option:{option_chunk.id}",
+            confidence=1.0,
+            full_body=full_answer,
+        )
+        self._deliver_reply(
+            conversation,
+            partner,
+            channel,
+            channel_type,
+            reply,
+            config,
+            typing_already_visible=typing_already_visible,
+        )
+        return reply
+
+    def _handle_knowledge_direct_answer(
+        self, conversation, partner, channel, channel_type, body, config, typing_already_visible=False
+    ):
+        """Reply from uploaded knowledge without calling the LLM when match is strong enough."""
+        if not config.get("knowledge_enabled") or not config.get("knowledge_direct_enabled", True):
+            return False
+
+        chunk_model = self.env["ai.callcenter.knowledge.chunk"].sudo()
+        company_id = self.env.company.id
+        min_score = max(1, int(config.get("knowledge_direct_min_score") or 3))
+
+        chunk = chunk_model.find_qa_match(body, company_id=company_id, min_score=min_score)
+        if not chunk and chunk_model._looks_like_customer_question(body):
+            chunk = chunk_model.find_qa_match(body, company_id=company_id, min_score=3)
+        if not chunk:
+            chunk, score = chunk_model.find_best_match(
+                body,
+                company_id=company_id,
+                min_score=min_score,
+            )
+        if not chunk:
+            return False
+
+        if chunk.chunk_type == "qa":
+            full_answer = chunk.resolve_answer_text().strip()
+        else:
+            full_answer = (chunk.content or "").strip()
+        if chunk.chunk_type == "qa":
+            reply = self._format_chat_reply(full_answer, config)
+        else:
+            reply = self._compose_customer_reply(full_answer, "", body, config)
+        if not reply:
+            return False
+
+        self._log_ai_message(
+            conversation,
+            reply,
+            action_taken=f"knowledge_direct:{chunk.id}",
+            confidence=1.0,
+            full_body=full_answer,
+        )
+        self._deliver_reply(
+            conversation,
+            partner,
+            channel,
+            channel_type,
+            reply,
+            config,
+            typing_already_visible=typing_already_visible,
+        )
+        return reply
+
+apply_method_logging(AICallcenterEngine)

@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ai_conversation_tree" model="ir.ui.view">
+        <field name="name">ai.callcenter.conversation.tree</field>
+        <field name="model">ai.callcenter.conversation</field>
+        <field name="arch" type="xml">
+            <list string="AI Conversations" decoration-danger="state=='escalated'" decoration-success="state=='resolved'">
+                <field name="partner_id"/>
+                <field name="channel_type"/>
+                <field name="last_intent"/>
+                <field name="sentiment"/>
+                <field name="last_confidence" widget="percentage"/>
+                <field name="message_count"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ai_conversation_form" model="ir.ui.view">
+        <field name="name">ai.callcenter.conversation.form</field>
+        <field name="model">ai.callcenter.conversation</field>
+        <field name="arch" type="xml">
+            <form string="AI Conversation">
+                <header>
+                    <button name="action_mark_resolved" string="Mark Resolved" type="object" class="btn-primary"
+                            invisible="state == 'resolved'"
+                            help="Close this conversation and stop AI handling."/>
+                    <button name="action_escalate" string="Escalate to Human" type="object"
+                            invisible="state == 'escalated'"
+                            help="Hand off to a human agent and notify the customer on chat or WhatsApp."/>
+                    <button name="action_mark_verified_solution" string="Mark Verified Solution" type="object"
+                            invisible="verified_solution"
+                            help="Learn this exchange into the AI knowledge base as a good example."/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="display_name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="channel_id"/>
+                            <field name="channel_type"/>
+                        </group>
+                        <group>
+                            <field name="last_intent"/>
+                            <field name="sentiment"/>
+                            <field name="last_confidence" widget="percentage"/>
+                            <field name="verified_solution" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Conversation Log">
+                            <field name="message_ids">
+                                <list string="Messages" editable="bottom" create="false">
+                                    <field name="author_type"/>
+                                    <field name="body"/>
+                                    <field name="intent"/>
+                                    <field name="confidence" widget="percentage"/>
+                                    <field name="action_taken"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Generated Records">
+                            <group>
+                                <field name="sale_order_ids"/>
+                                <field name="ticket_ids"/>
+                                <field name="lead_ids"/>
+                            </group>
+                        </page>
+                        <page string="Summary">
+                            <field name="summary"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ai_conversation_search" model="ir.ui.view">
+        <field name="name">ai.callcenter.conversation.search</field>
+        <field name="model">ai.callcenter.conversation</field>
+        <field name="arch" type="xml">
+            <search string="AI Conversations">
+                <field name="partner_id"/>
+                <field name="last_intent"/>
+                <filter string="Escalated" name="filter_escalated" domain="[('state','=','escalated')]"/>
+                <filter string="AI Handling" name="filter_active" domain="[('state','=','active')]"/>
+                <filter string="Resolved" name="filter_resolved" domain="[('state','=','resolved')]"/>
+                <filter string="Verified" name="filter_verified" domain="[('verified_solution','=',True)]"/>
+                <group>
+                    <filter string="Channel" name="group_channel" context="{'group_by':'channel_type'}"/>
+                    <filter string="Status" name="group_state" context="{'group_by':'state'}"/>
+                    <filter string="Sentiment" name="group_sentiment" context="{'group_by':'sentiment'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ai_conversation" model="ir.actions.act_window">
+        <field name="name">AI Conversations</field>
+        <field name="res_model">ai.callcenter.conversation</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_ai_conversation_search"/>
+        <field name="context">{'search_default_filter_active': 1}</field>
+        <field name="help">Conversations handled by the AI agent will appear here.</field>
+    </record>
+</odoo>

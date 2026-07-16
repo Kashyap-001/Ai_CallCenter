@@ -1,0 +1,420 @@
+# -*- coding: utf-8 -*-
+from odoo import api, fields, models
+
+from .llm_provider import PROVIDER_SELECTION
+
+DEFAULT_SYSTEM_PROMPT = (
+    "You are a sweet, helpful customer service assistant. "
+    "Answer every customer question properly and directly within the reply character limit. "
+    "Use Odoo data provided to you. Be warm, clear, and complete — never vague."
+)
+DEFAULT_FAILURE_HANDOFF_MESSAGE = (
+    "I'm sorry — I'm having trouble assisting you right now. "
+    "I'm redirecting you to one of our representatives who will help you shortly. "
+    "Please stay connected."
+)
+
+
+class ResConfigSettings(models.TransientModel):
+    _inherit = ["res.config.settings"]
+
+    ai_cc_enabled = fields.Boolean(
+        string="Enable AI Call Center",
+        config_parameter="pways_ai_callcenter.enabled",
+        help="Master switch. When off, the AI agent will not answer any "
+             "WhatsApp or Live Chat message.",
+    )
+    ai_cc_livechat_mode = fields.Selection(
+        [
+            ("hybrid_chatbot", "Hybrid: Chatbot menu then AI"),
+            ("ai_only", "AI only (no welcome menu)"),
+        ],
+        string="Live Chat Mode",
+        default="hybrid_chatbot",
+        config_parameter="pways_ai_callcenter.livechat_mode",
+        help="Hybrid shows a native Live Chat welcome menu (buttons) before "
+             "handing off to the AI. AI only answers every message directly.",
+    )
+    ai_cc_chatbot_script_id = fields.Many2one(
+        "chatbot.script",
+        string="Welcome Chatbot Script",
+        config_parameter="pways_ai_callcenter.chatbot_script_id",
+        help="Assign this chatbot script to your Live Chat channel rules "
+             "(Live Chat → Channels → Rules). It provides the welcome menu "
+             "before the AI assistant takes over.",
+    )
+    ai_cc_knowledge_enabled = fields.Boolean(
+        string="Use Knowledge Documents",
+        default=True,
+        config_parameter="pways_ai_callcenter.knowledge_enabled",
+        help="When enabled, the AI searches uploaded PDF/text knowledge "
+             "documents and injects matching excerpts into each reply.",
+    )
+    ai_cc_knowledge_chunk_limit = fields.Integer(
+        string="Knowledge Sections per Reply",
+        default=8,
+        config_parameter="pways_ai_callcenter.knowledge_chunk_limit",
+        help="How many document sections to include in the AI context "
+             "(higher = more accurate but slower and costlier).",
+    )
+    ai_cc_knowledge_direct_enabled = fields.Boolean(
+        string="Knowledge Direct Replies (no LLM)",
+        default=True,
+        config_parameter="pways_ai_callcenter.knowledge_direct_enabled",
+        help="When a knowledge document section matches strongly, reply "
+             "instantly from that text without calling the LLM.",
+    )
+    ai_cc_knowledge_direct_min_score = fields.Integer(
+        string="Knowledge Direct Reply Min. Score",
+        default=3,
+        config_parameter="pways_ai_callcenter.knowledge_direct_min_score",
+        help="Minimum relevance score (token hits in the section) required "
+             "to send a direct knowledge reply. Higher = stricter matching.",
+    )
+    ai_cc_data_access_enabled = fields.Boolean(
+        string="Use Configurable Odoo Data Access",
+        default=True,
+        config_parameter="pways_ai_callcenter.data_access_enabled",
+        help="Read customer-related records from Odoo models configured under "
+             "AI Call Center → Configuration → AI Data Access.",
+    )
+    ai_cc_quick_answer_enabled = fields.Boolean(
+        string="Enable Quick Answers",
+        default=True,
+        config_parameter="pways_ai_callcenter.quick_answer_enabled",
+        help="Priority 1: match predefined quick answers before knowledge or the LLM.",
+    )
+    ai_cc_livechat_typing_enabled = fields.Boolean(
+        string="Show Typing Indicator (Live Chat)",
+        default=True,
+        config_parameter="pways_ai_callcenter.livechat_typing_enabled",
+        help="Show the bot typing indicator while the AI is preparing a reply.",
+    )
+    ai_cc_instant_ack_enabled = fields.Boolean(
+        string="Send Instant Acknowledgement",
+        default=True,
+        config_parameter="pways_ai_callcenter.instant_ack_enabled",
+        help="Post a short holding message immediately before the AI reply (Live Chat).",
+    )
+    ai_cc_instant_ack_text = fields.Char(
+        string="Instant Acknowledgement Text",
+        default="Thanks for your message! Give me just a moment while I check our records for you.",
+        config_parameter="pways_ai_callcenter.instant_ack_text",
+    )
+    ai_cc_reply_chunked = fields.Boolean(
+        string="Send Long Replies in Parts",
+        default=True,
+        config_parameter="pways_ai_callcenter.reply_chunked",
+        help="Split long AI replies into several chat bubbles with short pauses (Live Chat).",
+    )
+    ai_cc_reply_chunk_delay_ms = fields.Integer(
+        string="Delay Between Message Parts (ms)",
+        default=900,
+        config_parameter="pways_ai_callcenter.reply_chunk_delay_ms",
+        help="Pause between chunked Live Chat messages to simulate natural typing.",
+    )
+    ai_cc_reply_thinking_delay_ms = fields.Integer(
+        string="Thinking Delay Before Reply (ms)",
+        default=800,
+        config_parameter="pways_ai_callcenter.reply_thinking_delay_ms",
+        help="Minimum pause with the typing indicator before the AI posts each reply bubble.",
+    )
+    ai_cc_reply_typing_per_char_ms = fields.Integer(
+        string="Typing Speed (ms per character)",
+        default=18,
+        config_parameter="pways_ai_callcenter.reply_typing_per_char_ms",
+        help="Extra delay based on reply length so longer answers feel like they are being typed.",
+    )
+    ai_cc_reply_max_chars = fields.Integer(
+        string="Max Characters per Chat Reply",
+        default=280,
+        config_parameter="pways_ai_callcenter.reply_max_chars",
+        help="Every Live Chat / WhatsApp reply is capped at this length as one short message "
+             "using complete sentences only. Paragraphs and long text are trimmed automatically.",
+    )
+    ai_cc_reply_language = fields.Char(
+        string="Reply Language",
+        compute="_compute_ai_cc_reply_language",
+        help="AI replies are written in the company's language from "
+             "Settings → Companies → [Your Company] → General Information → Language.",
+    )
+    ai_cc_reply_typewriter_enabled = fields.Boolean(
+        string="Typewriter Effect on Screen",
+        default=True,
+        config_parameter="pways_ai_callcenter.reply_typewriter_enabled",
+        help="Reveal each Live Chat reply character by character on the visitor's screen.",
+    )
+    ai_cc_reply_typewriter_ms = fields.Integer(
+        string="Typewriter Speed (ms per character)",
+        default=28,
+        config_parameter="pways_ai_callcenter.reply_typewriter_ms",
+        help="Delay between each character shown during the on-screen typewriter effect.",
+    )
+    ai_cc_active_llm_provider_id = fields.Many2one(
+        "ai.callcenter.llm.provider",
+        string="Active LLM Provider",
+        domain="[('active', '=', True)]",
+        help="The LLM provider used for AI replies. Configure multiple providers "
+             "under AI Call Center → Configuration → LLM Providers and activate one.",
+    )
+    # Legacy settings fields kept for backward compatibility with older views /
+    # cached settings forms. Values are synced with the active LLM provider record.
+    ai_cc_provider = fields.Selection(
+        PROVIDER_SELECTION,
+        string="AI Provider",
+        config_parameter="pways_ai_callcenter.provider",
+    )
+    ai_cc_api_key = fields.Char(
+        string="API Key",
+        config_parameter="pways_ai_callcenter.api_key",
+    )
+    ai_cc_api_endpoint = fields.Char(
+        string="Custom / Self-hosted Endpoint",
+        config_parameter="pways_ai_callcenter.api_endpoint",
+    )
+    ai_cc_model = fields.Char(
+        string="Model",
+        config_parameter="pways_ai_callcenter.model",
+    )
+    ai_cc_azure_endpoint = fields.Char(
+        string="Azure Resource Endpoint",
+        config_parameter="pways_ai_callcenter.azure_endpoint",
+    )
+    ai_cc_azure_deployment = fields.Char(
+        string="Azure Deployment Name",
+        config_parameter="pways_ai_callcenter.azure_deployment",
+    )
+    ai_cc_azure_api_version = fields.Char(
+        string="Azure API Version",
+        default="2024-08-01-preview",
+        config_parameter="pways_ai_callcenter.azure_api_version",
+    )
+    ai_cc_openrouter_site_url = fields.Char(
+        string="OpenRouter Site URL (optional)",
+        config_parameter="pways_ai_callcenter.openrouter_site_url",
+    )
+    ai_cc_openrouter_app_name = fields.Char(
+        string="OpenRouter App Name (optional)",
+        default="PWays AI Call Center",
+        config_parameter="pways_ai_callcenter.openrouter_app_name",
+    )
+    ai_cc_system_prompt = fields.Text(
+        string="Business Knowledge / System Prompt",
+        default=DEFAULT_SYSTEM_PROMPT,
+        help="Describe your business, policies, and tone of voice. "
+             "The AI must only answer from this text plus Odoo knowledge, products, and tickets.",
+    )
+    ai_cc_confidence_threshold = fields.Float(
+        string="Escalation Confidence Threshold",
+        default=0.55,
+        config_parameter="pways_ai_callcenter.confidence_threshold",
+        help="If the AI's confidence in its answer/action falls below this "
+             "value (0-1), the conversation is escalated to a human agent.",
+    )
+    ai_cc_auto_create_quote = fields.Boolean(
+        string="Allow AI to auto-create Quotations",
+        default=True,
+        config_parameter="pways_ai_callcenter.auto_create_quote",
+    )
+    ai_cc_auto_create_ticket = fields.Boolean(
+        string="Allow AI to auto-create Support Tickets",
+        default=True,
+        config_parameter="pways_ai_callcenter.auto_create_ticket",
+    )
+    ai_cc_quote_approval_limit = fields.Float(
+        string="Require human approval above amount",
+        default=0.0,
+        config_parameter="pways_ai_callcenter.quote_approval_limit",
+        help="If the untaxed amount of an AI-drafted quotation exceeds this "
+             "value, it is kept in draft and flagged for human review "
+             "instead of being sent automatically. Set to 0 to disable.",
+    )
+    ai_cc_support_team_id = fields.Many2one(
+        "ai.callcenter.support.team",
+        string="Default Support Team",
+        config_parameter="pways_ai_callcenter.support_team_id",
+    )
+    ai_cc_failure_handoff_message = fields.Text(
+        string="Failure Handoff Message",
+        default=DEFAULT_FAILURE_HANDOFF_MESSAGE,
+        help="Sent to the customer when the AI cannot reply (API error, timeout, etc.). "
+             "The chat stays open and a human agent is requested when possible.",
+    )
+    ai_cc_failure_forward_operator = fields.Boolean(
+        string="Forward Live Chat to Agent on Failure",
+        default=True,
+        config_parameter="pways_ai_callcenter.failure_forward_operator",
+        help="When the AI fails on Live Chat, try to invite an available human operator "
+             "automatically. If none is online, the session stays open as 'Looking for help'.",
+    )
+    ai_cc_escalation_keywords = fields.Char(
+        string="Force-Escalation Keywords",
+        default="cancel my account,legal action,lawyer,refund immediately,fraud",
+        config_parameter="pways_ai_callcenter.escalation_keywords",
+        help="Comma-separated keywords/phrases that always trigger an "
+             "immediate handoff to a human agent, regardless of AI confidence.",
+    )
+    ai_cc_frustration_keywords = fields.Char(
+        string="Frustration Keywords",
+        default="unacceptable,ridiculous,worst experience,terrible service,extremely frustrated,"
+                "speak to a manager,this is a scam,ripped off,furious",
+        config_parameter="pways_ai_callcenter.frustration_keywords",
+        help="Comma-separated keywords/phrases that indicate a frustrated or angry customer "
+             "and always trigger an immediate handoff, checked before the AI even replies.",
+    )
+    ai_cc_whatsapp_enabled = fields.Boolean(
+        string="Enable WhatsApp Channel",
+        config_parameter="pways_ai_callcenter.whatsapp_enabled",
+        help="Enable inbound/outbound WhatsApp via Meta Cloud API webhook.",
+    )
+    ai_cc_whatsapp_api_url = fields.Char(
+        string="WhatsApp API URL",
+        default="https://graph.facebook.com/v21.0",
+        config_parameter="pways_ai_callcenter.whatsapp_api_url",
+    )
+    ai_cc_whatsapp_phone_number_id = fields.Char(
+        string="WhatsApp Phone Number ID",
+        config_parameter="pways_ai_callcenter.whatsapp_phone_number_id",
+    )
+    ai_cc_whatsapp_access_token = fields.Char(
+        string="WhatsApp Access Token",
+        config_parameter="pways_ai_callcenter.whatsapp_access_token",
+    )
+    ai_cc_whatsapp_verify_token = fields.Char(
+        string="WhatsApp Webhook Verify Token",
+        config_parameter="pways_ai_callcenter.whatsapp_verify_token",
+        help="Must match the verify token configured in your Meta app webhook.",
+    )
+    ai_cc_whatsapp_reengagement_template = fields.Char(
+        string="WhatsApp Re-engagement Template Name",
+        config_parameter="pways_ai_callcenter.whatsapp_reengagement_template",
+        help="Meta-approved template name used after the 24-hour free-form "
+             "messaging window closes. The template should include one body "
+             "variable for the AI reply.",
+    )
+    ai_cc_embedding_enabled = fields.Boolean(
+        string="Enable Semantic Search",
+        config_parameter="pways_ai_callcenter.embedding_enabled",
+        help="Also match customer questions to knowledge documents by meaning, not just "
+             "shared words, using a separate embeddings API call. Optional — knowledge "
+             "matching works exactly as before if left off or unconfigured.",
+    )
+    ai_cc_embedding_api_url = fields.Char(
+        string="Embedding API URL",
+        default="https://api.openai.com/v1/embeddings",
+        config_parameter="pways_ai_callcenter.embedding_api_url",
+        help="Any OpenAI-compatible embeddings endpoint (OpenAI, Voyage, a self-hosted "
+             "server, etc.).",
+    )
+    ai_cc_embedding_api_key = fields.Char(
+        string="Embedding API Key",
+        config_parameter="pways_ai_callcenter.embedding_api_key",
+    )
+    ai_cc_embedding_model = fields.Char(
+        string="Embedding Model",
+        default="text-embedding-3-small",
+        config_parameter="pways_ai_callcenter.embedding_model",
+    )
+    ai_cc_knowledge_llm_rerank_enabled = fields.Boolean(
+        string="Rerank Knowledge Matches with the Chat LLM",
+        config_parameter="pways_ai_callcenter.knowledge_llm_rerank_enabled",
+        help="Ask the already-configured chat LLM to judge which keyword-matched knowledge "
+             "sections are most relevant, instead of (or alongside) plain keyword scoring. "
+             "No separate API key needed — reuses your existing LLM provider. Adds one extra "
+             "LLM call per message when triggered, so it's off by default.",
+    )
+
+    def _get_active_llm_provider(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        active_id = icp.get_param("pways_ai_callcenter.active_llm_provider_id")
+        Provider = self.env["ai.callcenter.llm.provider"].sudo()
+        if active_id:
+            provider = Provider.browse(int(active_id)).exists()
+            if provider:
+                return provider
+        return Provider.get_active_provider()
+
+    def _sync_legacy_llm_fields_from_provider(self, res, provider):
+        if not provider:
+            return res
+        res.update({
+            "ai_cc_provider": provider.provider,
+            "ai_cc_api_key": provider.api_key,
+            "ai_cc_api_endpoint": provider.api_endpoint,
+            "ai_cc_model": provider.model,
+            "ai_cc_azure_endpoint": provider.azure_endpoint,
+            "ai_cc_azure_deployment": provider.azure_deployment,
+            "ai_cc_azure_api_version": provider.azure_api_version,
+            "ai_cc_openrouter_site_url": provider.openrouter_site_url,
+            "ai_cc_openrouter_app_name": provider.openrouter_app_name,
+            "ai_cc_active_llm_provider_id": provider.id,
+        })
+        return res
+
+    @api.depends("company_id")
+    def _compute_ai_cc_reply_language(self):
+        engine = self.env["ai.callcenter.engine"]
+        for settings in self:
+            code, name = engine._resolve_company_language(settings.company_id)
+            settings.ai_cc_reply_language = f"{name} ({code})"
+
+    def _sync_provider_from_legacy_llm_fields(self):
+        provider = self._get_active_llm_provider()
+        if not provider:
+            return
+        provider.write({
+            "provider": self.ai_cc_provider or provider.provider,
+            "api_key": self.ai_cc_api_key or "",
+            "api_endpoint": self.ai_cc_api_endpoint or "",
+            "model": self.ai_cc_model or provider.model,
+            "azure_endpoint": self.ai_cc_azure_endpoint or "",
+            "azure_deployment": self.ai_cc_azure_deployment or "",
+            "azure_api_version": self.ai_cc_azure_api_version or "2024-08-01-preview",
+            "openrouter_site_url": self.ai_cc_openrouter_site_url or "",
+            "openrouter_app_name": self.ai_cc_openrouter_app_name or "PWays AI Call Center",
+        })
+
+    @api.model
+    def get_values(self):
+        res = super().get_values()
+        icp = self.env["ir.config_parameter"].sudo()
+        res["ai_cc_system_prompt"] = icp.get_param(
+            "pways_ai_callcenter.system_prompt",
+            DEFAULT_SYSTEM_PROMPT,
+        )
+        res["ai_cc_failure_handoff_message"] = icp.get_param(
+            "pways_ai_callcenter.failure_handoff_message",
+            DEFAULT_FAILURE_HANDOFF_MESSAGE,
+        )
+        provider = self._get_active_llm_provider()
+        if provider:
+            self._sync_legacy_llm_fields_from_provider(res, provider)
+        else:
+            active_id = icp.get_param("pways_ai_callcenter.active_llm_provider_id")
+            res["ai_cc_active_llm_provider_id"] = int(active_id) if active_id else False
+        return res
+
+    def set_values(self):
+        super().set_values()
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param(
+            "pways_ai_callcenter.system_prompt",
+            self.ai_cc_system_prompt or "",
+        )
+        icp.set_param(
+            "pways_ai_callcenter.failure_handoff_message",
+            self.ai_cc_failure_handoff_message or "",
+        )
+        if self.ai_cc_active_llm_provider_id:
+            self.ai_cc_active_llm_provider_id.action_set_active()
+            icp.set_param(
+                "pways_ai_callcenter.active_llm_provider_id",
+                str(self.ai_cc_active_llm_provider_id.id),
+            )
+            self._sync_provider_from_legacy_llm_fields()
+        elif self.ai_cc_provider or self.ai_cc_api_key or self.ai_cc_model:
+            self._sync_provider_from_legacy_llm_fields()
+
+from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+apply_method_logging(ResConfigSettings)

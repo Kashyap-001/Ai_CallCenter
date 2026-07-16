@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Demo transactional data for testing the AI Call Center flow.
+        Load with: install/upgrade module with demo data enabled.
+        AI is left disabled in config so demo loads without calling external APIs.
+    -->
+
+    <!-- Demo customers -->
+    <record id="demo_partner_sarah" model="res.partner">
+        <field name="name">Sarah Chen</field>
+        <field name="email">sarah.chen@demo-ai-cc.example</field>
+        <field name="phone">+1 555 0101</field>
+        <field name="comment">DEMO: WhatsApp customer asking about product pricing.</field>
+    </record>
+    <record id="demo_partner_marcus" model="res.partner">
+        <field name="name">Marcus Webb</field>
+        <field name="email">marcus.webb@demo-ai-cc.example</field>
+        <field name="phone">+1 555 0102</field>
+        <field name="comment">DEMO: Live Chat customer escalated after a billing complaint.</field>
+    </record>
+    <record id="demo_partner_elena" model="res.partner">
+        <field name="name">Elena Rossi</field>
+        <field name="email">elena.rossi@demo-ai-cc.example</field>
+        <field name="phone">+1 555 0103</field>
+        <field name="comment">DEMO: Resolved WhatsApp conversation with a product question.</field>
+    </record>
+    <record id="demo_partner_james" model="res.partner">
+        <field name="name">James Okonkwo</field>
+        <field name="email">james.okonkwo@demo-ai-cc.example</field>
+        <field name="phone">+1 555 0104</field>
+        <field name="comment">DEMO: Active Live Chat — delivery status inquiry.</field>
+    </record>
+
+    <!-- Demo product for AI-generated quotations -->
+    <record id="demo_product_tmpl_headset" model="product.template">
+        <field name="name">DEMO Wireless Bluetooth Headset</field>
+        <field name="list_price">89.00</field>
+        <field name="type">consu</field>
+        <field name="sale_ok" eval="True"/>
+    </record>
+
+    <!-- AI disabled by default in demo — use Test the AI Agent wizard or enable in Settings -->
+    <record id="demo_config_ai_disabled" model="ir.config_parameter">
+        <field name="key">pways_ai_callcenter.enabled</field>
+        <field name="value">False</field>
+    </record>
+    <record id="demo_config_support_team" model="ir.config_parameter">
+        <field name="key">pways_ai_callcenter.support_team_id</field>
+        <field name="value" eval="str(ref('support_team_default'))"/>
+    </record>
+
+    <!-- Conversations -->
+    <record id="demo_conv_sarah_whatsapp" model="ai.callcenter.conversation">
+        <field name="partner_id" ref="demo_partner_sarah"/>
+        <field name="channel_type">whatsapp</field>
+        <field name="state">active</field>
+        <field name="last_intent">sales_inquiry</field>
+        <field name="last_confidence">0.92</field>
+        <field name="sentiment">positive</field>
+        <field name="last_customer_message_at" eval="(DateTime.now() - relativedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="summary">Sarah asked for a quote on 2 wireless headsets. AI matched catalog product and drafted quotation SO/DEMO/AI/0001.</field>
+    </record>
+    <record id="demo_conv_marcus_livechat" model="ai.callcenter.conversation">
+        <field name="partner_id" ref="demo_partner_marcus"/>
+        <field name="channel_type">livechat</field>
+        <field name="state">escalated</field>
+        <field name="last_intent">complaint</field>
+        <field name="last_confidence">0.38</field>
+        <field name="sentiment">negative</field>
+        <field name="last_customer_message_at" eval="(DateTime.now() - relativedelta(hours=3)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="summary">Marcus disputed a duplicate charge. Confidence below threshold — escalated to human agent and support ticket created.</field>
+    </record>
+    <record id="demo_conv_elena_whatsapp" model="ai.callcenter.conversation">
+        <field name="partner_id" ref="demo_partner_elena"/>
+        <field name="channel_type">whatsapp</field>
+        <field name="state">resolved</field>
+        <field name="last_intent">general_question</field>
+        <field name="last_confidence">0.88</field>
+        <field name="sentiment">positive</field>
+        <field name="last_customer_message_at" eval="(DateTime.now() - relativedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="summary">Elena asked about store opening hours. AI answered from system prompt and marked conversation resolved.</field>
+    </record>
+    <record id="demo_conv_james_livechat" model="ai.callcenter.conversation">
+        <field name="partner_id" ref="demo_partner_james"/>
+        <field name="channel_type">livechat</field>
+        <field name="state">active</field>
+        <field name="last_intent">order_status</field>
+        <field name="last_confidence">0.71</field>
+        <field name="sentiment">neutral</field>
+        <field name="last_customer_message_at" eval="(DateTime.now() - relativedelta(minutes=20)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="summary">James asked when his order will ship. AI is gathering order details before replying.</field>
+    </record>
+
+    <!-- Conversation messages -->
+    <record id="demo_msg_sarah_1" model="ai.callcenter.message">
+        <field name="conversation_id" ref="demo_conv_sarah_whatsapp"/>
+        <field name="author_type">customer</field>
+        <field name="body">Hi, I'd like a price for 2 wireless Bluetooth headsets please.</field>
+        <field name="intent">sales_inquiry</field>
+    </record>
+    <record id="demo_msg_sarah_2" model="ai.callcenter.message">
+        <field name="conversation_id" ref="demo_conv_sarah_whatsapp"/>
+        <field name="author_type">ai</field>
+        <field name="body">I'd be happy to help! I've prepared a quotation for 2 DEMO Wireless Bluetooth Headsets at $89 each. Shall I send the formal quote?</field>
+        <field name="intent">sales_inquiry</field>
+        <field name="confidence">0.92</field>
+        <field name="action_taken">create_quote</field>
+    </record>
+    <record id="demo_msg_marcus_1" model="ai.callcenter.message">
+        <field name="conversation_id" ref="demo_conv_marcus_livechat"/>
+        <field name="author_type">customer</field>
+        <field name="body">You charged me twice for the same order! I want a refund immediately.</field>
+        <field name="intent">complaint</field>
+    </record>
+    <record id="demo_msg_marcus_2" model="ai.callcenter.message">
+        <field name="conversation_id" ref="demo_conv_marcus_livechat"/>
+        <field name="author_type">ai</field>
+        <field name="body">I'm sorry for the frustration. I'm connecting you with a human agent who can review your billing and help with a refund.</field>
+        <field name="intent">complaint</field>
+        <field name="confidence">0.38</field>
+        <field name="action_taken">escalate</field>
+    </record>
+    <record id="demo_msg_elena_1" model="ai.callcenter.message">
+        <field name="conversation_id" ref="demo_conv_elena_whatsapp"/>
+        <field name="author_type">customer</field>
+        <field name="body">What are your opening hours on Saturday?</field>
+        <field name="intent">general_question</field>
+    </record>
+    <record id="demo_msg_elena_2" model="ai.callcenter.message">
+        <field name="conversation_id" ref="demo_conv_elena_whatsapp"/>
+        <field name="author_type">ai</field>
+        <field name="body">We're open Saturday 9 AM – 5 PM. Let me know if you need anything else!</field>
+        <field name="intent">general_question</field>
+        <field name="confidence">0.88</field>
+        <field name="action_taken">none</field>
+    </record>
+    <record id="demo_msg_james_1" model="ai.callcenter.message">
+        <field name="conversation_id" ref="demo_conv_james_livechat"/>
+        <field name="author_type">customer</field>
+        <field name="body">Can you check when order SO1234 will be delivered?</field>
+        <field name="intent">order_status</field>
+    </record>
+
+    <!-- AI-generated quotation -->
+    <record id="demo_sale_order_ai" model="sale.order">
+        <field name="partner_id" ref="demo_partner_sarah"/>
+        <field name="ai_conversation_id" ref="demo_conv_sarah_whatsapp"/>
+        <field name="ai_generated" eval="True"/>
+        <field name="state">draft</field>
+    </record>
+    <record id="demo_sale_order_ai_line" model="sale.order.line">
+        <field name="order_id" ref="demo_sale_order_ai"/>
+        <field name="product_id" model="product.product" search="[('product_tmpl_id', '=', ref('demo_product_tmpl_headset'))]"/>
+        <field name="product_uom_qty">2</field>
+    </record>
+
+    <!-- AI-generated support ticket -->
+    <record id="demo_ticket_marcus" model="ai.callcenter.support.ticket">
+        <field name="name">Duplicate billing charge — refund requested</field>
+        <field name="partner_id" ref="demo_partner_marcus"/>
+        <field name="team_id" ref="support_team_default"/>
+        <field name="stage_id" ref="support_stage_in_progress"/>
+        <field name="priority">3</field>
+        <field name="category">Billing</field>
+        <field name="ai_conversation_id" ref="demo_conv_marcus_livechat"/>
+        <field name="ai_generated" eval="True"/>
+        <field name="description"><![CDATA[
+            <p>Customer reports being charged twice for the same order and requests an immediate refund.
+            Conversation was escalated from Live Chat due to low AI confidence and negative sentiment.</p>
+        ]]></field>
+    </record>
+
+    <!-- AI-generated CRM lead -->
+    <record id="demo_lead_james" model="crm.lead">
+        <field name="name">Delivery status inquiry — James Okonkwo</field>
+        <field name="partner_id" ref="demo_partner_james"/>
+        <field name="type">opportunity</field>
+        <field name="ai_conversation_id" ref="demo_conv_james_livechat"/>
+        <field name="ai_generated" eval="True"/>
+        <field name="description">Customer asked about delivery date for order SO1234 via Live Chat.</field>
+    </record>
+
+    <!-- Message queue samples -->
+    <record id="demo_queue_pending" model="ai.callcenter.queue">
+        <field name="partner_id" ref="demo_partner_james"/>
+        <field name="channel_type">livechat</field>
+        <field name="body">Also, can you confirm the tracking number?</field>
+        <field name="state">pending</field>
+    </record>
+    <record id="demo_queue_done" model="ai.callcenter.queue">
+        <field name="partner_id" ref="demo_partner_elena"/>
+        <field name="channel_type">whatsapp</field>
+        <field name="body">What are your opening hours on Saturday?</field>
+        <field name="state">done</field>
+        <field name="processed_date" eval="(DateTime.now() - relativedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')"/>
+    </record>
+    <record id="demo_queue_failed" model="ai.callcenter.queue">
+        <field name="partner_id" ref="demo_partner_sarah"/>
+        <field name="channel_type">whatsapp</field>
+        <field name="body">Can you add express shipping to my quote?</field>
+        <field name="state">failed</field>
+        <field name="retry_count">3</field>
+        <field name="error_message">DEMO: Simulated LLM API failure — enable AI and configure API key to process live.</field>
+        <field name="processed_date" eval="(DateTime.now() - relativedelta(hours=2)).strftime('%Y-%m-%d %H:%M:%S')"/>
+    </record>
+</odoo>

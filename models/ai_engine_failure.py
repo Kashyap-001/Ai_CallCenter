@@ -1,0 +1,145 @@
+# -*- coding: utf-8 -*-
+"""Failure logging, handoff, and queue error handling."""
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+from odoo.tools import config as odoo_config
+from odoo.tools import html2plaintext
+
+from odoo.addons.pways_ai_callcenter.models.engine_constants import (
+    DEFAULT_REPLY_MAX_CHARS,
+    RESPONSE_SCHEMA_INSTRUCTIONS,
+)
+from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+
+class AICallcenterEngine(models.AbstractModel):
+    _inherit = "ai.callcenter.engine"
+
+    def _log_failure(
+        self,
+        failure_type,
+        error_message,
+        *,
+        conversation=None,
+        queue=None,
+        partner=None,
+        channel=None,
+        channel_type=None,
+        customer_message=None,
+        technical_detail=None,
+        handoff_message=None,
+    ):
+        return self.env["ai.callcenter.failure.log"].sudo().create(
+            {
+                "failure_type": failure_type,
+                "error_message": error_message,
+                "technical_detail": technical_detail or "",
+                "conversation_id": conversation.id if conversation else False,
+                "queue_id": queue.id if queue else False,
+                "partner_id": partner.id if partner else False,
+                "channel_id": channel.id if channel else False,
+                "channel_type": channel_type or "other",
+                "customer_message": customer_message or "",
+                "handoff_message": handoff_message or "",
+            }
+        )
+
+    def _handle_processing_failure(
+        self,
+        conversation,
+        partner,
+        channel,
+        channel_type,
+        config,
+        failure_type,
+        error_message,
+        customer_body=None,
+        queue=None,
+        technical_detail=None,
+    ):
+        """Log the failure, tell the customer we are redirecting, and hand off to a human."""
+        if conversation.state == "escalated":
+            return (config.get("failure_handoff_message") or "").strip()
+        if channel and channel_type == "livechat":
+            self._set_livechat_typing(channel, False)
+        handoff_message = self._format_chat_reply(
+            (config.get("failure_handoff_message") or "").strip()
+            or (
+                "I'm sorry — I'm having trouble assisting you right now. "
+                "I'm redirecting you to one of our representatives who will help you shortly. "
+                "Please stay connected."
+            ),
+            config,
+        )
+        self._log_failure(
+            failure_type,
+            error_message,
+            conversation=conversation,
+            queue=queue,
+            partner=partner,
+            channel=channel,
+            channel_type=channel_type,
+            customer_message=customer_body,
+            technical_detail=technical_detail,
+            handoff_message=handoff_message,
+        )
+        self.env["ai.callcenter.message"].create(
+            {
+                "conversation_id": conversation.id,
+                "author_type": "ai",
+                "body": f"[Failure] {error_message}",
+                "action_taken": f"failure:{failure_type}",
+            }
+        )
+        conversation.action_escalate(
+            customer_message=handoff_message,
+            forward_operator=bool(config.get("failure_forward_operator")),
+            failure_escalation=True,
+        )
+        return handoff_message
+
+    def _fail_queue_job_with_handoff(self, job, error_message, failure_type="queue_failure"):
+        """Immediately notify the customer and forward when a queue job fails."""
+        config = self._get_config()
+        conversation = self._get_or_create_conversation(
+            job.partner_id, job.channel_id, job.channel_type
+        )
+        try:
+            return self._handle_processing_failure(
+                conversation,
+                job.partner_id,
+                job.channel_id,
+                job.channel_type,
+                config,
+                failure_type=failure_type,
+                error_message=error_message,
+                customer_body=job.body,
+                queue=job,
+            )
+        except Exception:
+            _logger.exception(
+                "AI Call Center: handoff failed for queue job %s — posting fallback message",
+                job.id,
+            )
+            if job.channel_id and job.channel_type == "livechat":
+                self._set_livechat_typing(job.channel_id, False)
+                fallback = (
+                    config.get("failure_handoff_message")
+                    or "I'm sorry — I'm having trouble right now. "
+                    "A representative will help you shortly. Please stay connected."
+                )
+                author = job.channel_id.livechat_operator_id
+                job.channel_id.sudo().message_post(
+                    body=fallback,
+                    message_type="comment",
+                    subtype_xmlid="mail.mt_comment",
+                    author_id=author.id if author else False,
+                )
+                job.channel_id.sudo().write({
+                    "ai_cc_active": False,
+                    "livechat_status": "need_help",
+                })
+                conversation.write({"state": "escalated"})
+            return False
+
+apply_method_logging(AICallcenterEngine)

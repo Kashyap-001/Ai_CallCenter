@@ -1,0 +1,180 @@
+# -*- coding: utf-8 -*-
+import base64
+from unittest.mock import patch
+
+from odoo import Command
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged("post_install", "-at_install")
+class TestResponsePriority(TransactionCase):
+    """Quick answers and knowledge should be tried before the LLM."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        icp = cls.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.enabled", "True")
+        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("pways_ai_callcenter.livechat_typing_enabled", "False")
+        icp.set_param("pways_ai_callcenter.knowledge_enabled", "True")
+        icp.set_param("pways_ai_callcenter.knowledge_direct_enabled", "True")
+        icp.set_param("pways_ai_callcenter.knowledge_direct_min_score", "2")
+        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "True")
+
+        cls.bot_partner = cls.env["res.partner"].create({"name": "AI Bot"})
+        cls.customer = cls.env["res.partner"].create({"name": "Visitor"})
+        cls.livechat_channel = cls.env["im_livechat.channel"].create({
+            "name": "Priority Test Chat",
+            "user_ids": [(6, 0, [cls.env.ref("base.user_admin").id])],
+        })
+
+    def _create_channel(self):
+        return self.env["discuss.channel"].create({
+            "name": "Priority session",
+            "channel_type": "livechat",
+            "livechat_channel_id": self.livechat_channel.id,
+            "livechat_operator_id": self.bot_partner.id,
+            "ai_cc_active": True,
+            "channel_member_ids": [
+                Command.create({
+                    "partner_id": self.bot_partner.id,
+                    "livechat_member_type": "bot",
+                }),
+                Command.create({
+                    "partner_id": self.customer.id,
+                    "livechat_member_type": "visitor",
+                }),
+            ],
+        })
+
+    def _process(self, channel, body):
+        return self.env["ai.callcenter.engine"].sudo().process_incoming_message(
+            self.customer,
+            channel,
+            "livechat",
+            body,
+        )
+
+    def test_quick_answer_before_llm(self):
+        self.env["ai.callcenter.quick.answer"].create({
+            "name": "Priority test",
+            "sequence": 1,
+            "trigger_type": "contains",
+            "trigger_value": "xyzzy priority test",
+            "reply": "Instant quick answer without LLM.",
+        })
+        channel = self._create_channel()
+        with patch.object(
+            type(self.env["ai.callcenter.engine"]),
+            "_call_llm",
+            side_effect=AssertionError("LLM should not be called for quick answer"),
+        ):
+            reply = self._process(channel, "Please xyzzy priority test for me")
+        self.assertEqual(reply, "Instant quick answer without LLM.")
+        ai_msg = self.env["ai.callcenter.message"].search([
+            ("action_taken", "like", "quick_answer:%"),
+        ], limit=1)
+        self.assertTrue(ai_msg)
+
+    def test_knowledge_direct_before_llm(self):
+        # Isolate from any other knowledge documents already in the DB (e.g. real content an
+        # admin has uploaded) so this test's own fixture is the only candidate match.
+        Document = self.env["ai.callcenter.knowledge.document"]
+        other_docs = Document.search([("active", "=", True)])
+        other_docs.write({"active": False})
+        self.addCleanup(other_docs.write, {"active": True})
+
+        Document.create({
+            "name": "Shipping Policy",
+            "filename": "shipping.md",
+            "file_data": base64.b64encode(
+                (
+                    "# Shipping Policy\n\n"
+                    "## Free Shipping\n\n"
+                    "Free shipping on orders over $50. Standard delivery takes 3-5 business days."
+                ).encode()
+            ),
+        })
+        channel = self._create_channel()
+        with patch.object(
+            type(self.env["ai.callcenter.engine"]),
+            "_call_llm",
+            side_effect=AssertionError("LLM should not be called for knowledge direct match"),
+        ):
+            reply = self._process(channel, "Do you offer free shipping on orders?")
+        self.assertIn("Free shipping", reply)
+        ai_msg = self.env["ai.callcenter.message"].search([
+            ("action_taken", "like", "knowledge_direct:%"),
+        ], limit=1)
+        self.assertTrue(ai_msg)
+
+    def test_reply_respects_max_chars_and_no_paragraphs(self):
+        engine = self.env["ai.callcenter.engine"].sudo()
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.reply_max_chars", "100")
+        config = engine._get_config()
+        paragraph = "Line one.\n\nLine two with more detail.\n- bullet item"
+        formatted = engine._format_chat_reply(paragraph, config)
+        self.assertNotIn("\n", formatted)
+        self.assertLessEqual(len(formatted), 100)
+        self.assertIn("Line one", formatted)
+        self.assertTrue(formatted.endswith((".", "!", "?")))
+
+    def test_system_prompt_uses_company_language(self):
+        engine = self.env["ai.callcenter.engine"].sudo()
+        self.env["res.lang"].with_context(active_test=False).search([
+            ("code", "=", "fr_FR"),
+        ]).write({"active": True})
+        self.env.company.partner_id.sudo().lang = "fr_FR"
+        config = engine._get_config(company=self.env.company)
+        prompt = engine._build_system_prompt(config, "bonjour", self.customer)
+        self.assertIn("fr_FR", prompt)
+        self.assertIn("LANGUAGE (mandatory)", prompt)
+
+    def test_distill_moral_from_long_knowledge(self):
+        engine = self.env["ai.callcenter.engine"].sudo()
+        config = engine._get_config()
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.reply_max_chars", "120")
+        config = engine._get_config()
+        full = (
+            "Free shipping on orders over $50. Standard delivery takes 3-5 business days. "
+            "Returns are accepted within 30 days of purchase."
+        )
+        short = engine._compose_customer_reply(full, "", "Do you offer free shipping?", config)
+        self.assertIn("Free shipping", short)
+        self.assertLessEqual(len(short), 120)
+        self.assertTrue(short.endswith((".", "!", "?")))
+
+    def test_answer_within_limit_keeps_relevant_sentences_in_order(self):
+        engine = self.env["ai.callcenter.engine"].sudo()
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.reply_max_chars", "200")
+        config = engine._get_config()
+        full = (
+            "Welcome to our store. Free shipping on orders over $50. "
+            "Delivery takes 3-5 business days nationwide."
+        )
+        answer = engine._answer_within_limit(full, "What is your shipping policy?", config)
+        self.assertIn("Free shipping", answer)
+        self.assertLessEqual(len(answer), 200)
+
+    def test_compose_prefers_llm_short_reply(self):
+        engine = self.env["ai.callcenter.engine"].sudo()
+        config = engine._get_config()
+        full = "We ship worldwide. Free shipping over $50. Delivery in 3-5 days."
+        short = "Yes — free shipping applies on orders over $50."
+        reply = engine._compose_customer_reply(full, short, "free shipping?", config)
+        self.assertIn("free shipping", reply.lower())
+
+    def test_strips_option_phrasing_from_reply(self):
+        engine = self.env["ai.callcenter.engine"].sudo()
+        config = engine._get_config()
+        optiony = (
+            "You can choose option 1 for sales or option 2 for support. "
+            "We are open Monday to Friday from 9 AM to 6 PM."
+        )
+        reply = engine._enforce_direct_answer(optiony, config)
+        self.assertNotIn("option 1", reply.lower())
+        self.assertIn("open Monday", reply)

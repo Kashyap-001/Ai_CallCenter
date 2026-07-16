@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Deactivate legacy demo menu quick answers; knowledge Options documents replace them. -->
+    <data>
+        <record id="quick_answer_menu_1" model="ai.callcenter.quick.answer">
+            <field name="active" eval="False"/>
+        </record>
+    </data>
+</odoo>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ai_queue_tree" model="ir.ui.view">
+        <field name="name">ai.callcenter.queue.tree</field>
+        <field name="model">ai.callcenter.queue</field>
+        <field name="arch" type="xml">
+            <list string="AI Message Queue" decoration-danger="state=='failed'" decoration-muted="state=='done'">
+                <field name="create_date"/>
+                <field name="partner_id"/>
+                <field name="channel_type"/>
+                <field name="body"/>
+                <field name="state"/>
+                <field name="retry_count"/>
+                <field name="processed_date"/>
+                <button name="action_retry" type="object" string="Retry" icon="fa-refresh"
+                        invisible="state != 'failed'"
+                        help="Re-queue this message for AI processing after fixing API configuration."/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ai_queue_search" model="ir.ui.view">
+        <field name="name">ai.callcenter.queue.search</field>
+        <field name="model">ai.callcenter.queue</field>
+        <field name="arch" type="xml">
+            <search string="AI Message Queue">
+                <field name="partner_id"/>
+                <filter string="Pending" name="filter_pending" domain="[('state','=','pending')]"/>
+                <filter string="Failed" name="filter_failed" domain="[('state','=','failed')]"/>
+                <group>
+                    <filter string="Status" name="group_state" context="{'group_by':'state'}"/>
+                    <filter string="Channel" name="group_channel" context="{'group_by':'channel_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ai_queue" model="ir.actions.act_window">
+        <field name="name">Message Queue</field>
+        <field name="res_model">ai.callcenter.queue</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="view_ai_queue_search"/>
+        <field name="help">Inbound messages waiting to be (or that failed to be) processed by the AI engine.</field>
+    </record>
+</odoo>

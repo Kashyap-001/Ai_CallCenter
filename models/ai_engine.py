@@ -1,0 +1,269 @@
+# -*- coding: utf-8 -*-
+"""AI Call Center engine — main entry point and message orchestration.
+
+The engine is split across focused modules (all extend ``ai.callcenter.engine``):
+
+- ``engine_constants.py`` — LLM prompts and shared constants
+- ``ai_engine_config.py`` — settings and configuration loading
+- ``ai_engine_reply.py`` — reply formatting and direct-answer rules
+- ``ai_engine_prompt.py`` — system prompt and context snippets
+- ``ai_engine_llm.py`` — LLM provider dispatch and API calls
+- ``ai_engine_failure.py`` — failure logging and human handoff
+- ``ai_engine_actions.py`` — quote and ticket creation
+- ``ai_engine_delivery.py`` — Live Chat typing and UX
+- ``ai_engine_handlers.py`` — quick answers and knowledge direct replies
+- ``ai_engine_whatsapp.py`` — WhatsApp delivery
+"""
+from odoo import _, api, fields, models
+
+from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+class AICallcenterEngine(models.AbstractModel):
+    """Stateless helper model - the actual brains of the AI agent.
+
+    Call `self.env['ai.callcenter.engine'].process_incoming_message(...)`
+    whenever a new inbound customer message arrives from WhatsApp or Live Chat.
+    """
+
+    _name = "ai.callcenter.engine"
+    _description = "AI Call Center Engine"
+
+    def _body_matches_keywords(self, body, csv_keywords):
+        """True if any comma-separated keyword/phrase appears in body (case-insensitive)."""
+        keywords = [k.strip().lower() for k in (csv_keywords or "").split(",") if k.strip()]
+        return any(k in (body or "").lower() for k in keywords)
+
+    def process_incoming_message(self, partner, channel, channel_type, body, queue=None):
+        """Main entry point called from discuss.channel / whatsapp hooks.
+
+        :param partner: res.partner record of the customer (may be empty)
+        :param channel: discuss.channel record (may be empty)
+        :param channel_type: 'livechat' or 'whatsapp'
+        :param body: plain text of the incoming customer message
+        :return: the text reply that was sent to the customer (or False)
+        """
+        config = self._get_config()
+        if not config["enabled"]:
+            return False
+
+        conversation = self._get_or_create_conversation(partner, channel, channel_type)
+        if conversation.state == "escalated":
+            if (
+                channel_type == "livechat"
+                and channel
+                and channel.ai_cc_active
+                and not channel._pways_has_human_operator()
+            ):
+                conversation.write({"state": "active"})
+            else:
+                return False
+
+        conversation.write({"last_customer_message_at": fields.Datetime.now()})
+        self.env["ai.callcenter.message"].create(
+            {
+                "conversation_id": conversation.id,
+                "author_type": "customer",
+                "body": body,
+            }
+        )
+
+        # Hard-coded keyword escalation, independent of the LLM.
+        if self._body_matches_keywords(body, config["escalation_keywords"]):
+            conversation.action_escalate()
+            self.env["ai.callcenter.message"].create(
+                {
+                    "conversation_id": conversation.id,
+                    "author_type": "ai",
+                    "body": "Escalated automatically due to keyword match.",
+                    "action_taken": "escalate",
+                }
+            )
+            return False
+
+        # Cheap frustration-phrase check, runs before any LLM cost is spent.
+        if self._body_matches_keywords(body, config.get("frustration_keywords")):
+            conversation.action_escalate()
+            self.env["ai.callcenter.message"].create(
+                {
+                    "conversation_id": conversation.id,
+                    "author_type": "ai",
+                    "body": "Escalated automatically due to detected frustration.",
+                    "action_taken": "escalate:frustration",
+                }
+            )
+            return False
+
+        livechat_thinking = (
+            channel_type == "livechat"
+            and channel
+            and config.get("livechat_typing_enabled")
+        )
+        if livechat_thinking:
+            self._set_livechat_typing(channel, True)
+
+        ai_data = None
+        llm_error = None
+        awaiting_llm_reply = True
+        try:
+            option_reply = self._handle_knowledge_option_answer(
+                conversation,
+                partner,
+                channel,
+                channel_type,
+                body,
+                config,
+                typing_already_visible=livechat_thinking,
+            )
+            if option_reply:
+                awaiting_llm_reply = False
+                return option_reply
+
+            quick_reply = self._handle_quick_answer(
+                conversation,
+                partner,
+                channel,
+                channel_type,
+                body,
+                config,
+                typing_already_visible=livechat_thinking,
+            )
+            if quick_reply:
+                awaiting_llm_reply = False
+                return quick_reply
+
+            knowledge_reply = self._handle_knowledge_direct_answer(
+                conversation,
+                partner,
+                channel,
+                channel_type,
+                body,
+                config,
+                typing_already_visible=livechat_thinking,
+            )
+            if knowledge_reply:
+                awaiting_llm_reply = False
+                return knowledge_reply
+
+            self._send_instant_ack(channel, channel_type, config)
+
+            system_prompt = self._build_system_prompt(config, body, partner)
+            history = self._build_history(conversation)
+            ai_data, llm_error = self._call_llm(config, system_prompt, history, partner=partner)
+        finally:
+            if livechat_thinking and awaiting_llm_reply and not ai_data:
+                self._set_livechat_typing(channel, False)
+
+        if not ai_data:
+            self._handle_processing_failure(
+                conversation,
+                partner,
+                channel,
+                channel_type,
+                config,
+                failure_type="llm_failure",
+                error_message=llm_error or "LLM returned no response",
+                customer_body=body,
+                queue=queue,
+            )
+            return False
+
+        full_answer = (ai_data.get("full_answer") or ai_data.get("reply") or "").strip()
+        reply = self._compose_customer_reply(
+            full_answer,
+            ai_data.get("reply"),
+            body,
+            config,
+        )
+        action = ai_data.get("action") or "none"
+        confidence = float(ai_data.get("confidence") or 0)
+
+        conversation.write(
+            {
+                "last_intent": ai_data.get("intent"),
+                "last_confidence": confidence,
+                "sentiment": ai_data.get("sentiment") if ai_data.get("sentiment") in ("positive", "neutral", "negative") else "neutral",
+            }
+        )
+
+        escalation_ready = ai_data.get("escalation_ready", True)
+        pending_escalation = False
+        if action == "escalate" and not escalation_ready:
+            previous_ai_msgs = conversation.message_ids.filtered(lambda m: m.author_type == "ai")
+            if previous_ai_msgs and previous_ai_msgs[-1].action_taken == "escalate_pending":
+                # Already asked once — escalate for real now rather than stall forever.
+                escalation_ready = True
+            else:
+                pending_escalation = True
+                action = "none"
+
+        if not pending_escalation and confidence < config["confidence_threshold"] and action != "escalate":
+            action = "escalate"
+
+        action_taken = "none"
+        if action == "create_quote" and config["auto_create_quote"]:
+            sale_order = self._create_quote(conversation, partner, config, ai_data.get("quote_lines"))
+            if sale_order:
+                action_taken = f"quote:{sale_order.name}"
+                reply = self._format_chat_reply(
+                    f"{reply} I've prepared quotation {sale_order.name} for you.",
+                    config,
+                )
+        elif action == "create_ticket" and config["auto_create_ticket"]:
+            ticket = self._create_via_data_access(
+                "create_ticket", conversation, partner, config, ai_data
+            ) or self._create_ticket(conversation, partner, config, ai_data)
+            if ticket:
+                action_taken = f"ticket:{ticket.id}"
+                reply = self._format_chat_reply(
+                    f"{reply} I've logged support ticket #{ticket.id} for you.",
+                    config,
+                )
+        elif config.get("data_access_enabled") and action not in ("none", "escalate", "create_quote", "create_ticket"):
+            record = self._create_via_data_access(action, conversation, partner, config, ai_data)
+            if record:
+                action_taken = f"create:{record._name}:{record.id}"
+                reply = self._format_chat_reply(
+                    f"{reply} I've created {record.display_name} for you.",
+                    config,
+                )
+        elif action == "escalate":
+            action_taken = "escalate"
+            reply = self._format_chat_reply(
+                f"{reply} Let me connect you with our team right away.",
+                config,
+            )
+        elif pending_escalation:
+            action_taken = "escalate_pending"
+            reply = self._format_chat_reply(reply, config)
+
+        self.env["ai.callcenter.message"].create(
+            {
+                "conversation_id": conversation.id,
+                "author_type": "ai",
+                "body": reply,
+                "full_body": full_answer if full_answer and full_answer != reply else False,
+                "intent": ai_data.get("intent"),
+                "confidence": confidence,
+                "action_taken": action_taken,
+            }
+        )
+
+        if channel:
+            self._deliver_reply(
+                conversation,
+                partner,
+                channel,
+                channel_type,
+                reply,
+                config,
+                typing_already_visible=livechat_thinking,
+            )
+        elif channel_type == "whatsapp" and partner:
+            self._deliver_whatsapp_reply(conversation, partner, reply, config)
+
+        if action == "escalate":
+            conversation.action_escalate(forward_operator=bool(config.get("failure_forward_operator", True)))
+
+        return reply
+
+apply_method_logging(AICallcenterEngine)
