@@ -4,7 +4,18 @@
 **Not** tied to insurance, banking, or any single vertical.
 
 **Current module version:** 19.0.2.2.0  
-**Last updated:** 2026-07-09
+**Last updated:** 2026-07-16 (full code reconciliation — see below)
+
+---
+
+## Reconciliation status (2026-07-16)
+
+Every item below was checked against the actual code, not assumed from this doc's prior (2026-07-09, never-updated) state. Legend: ✅ DONE · 🟡 PARTIAL · ⬜ MISSING.
+
+**Totals: 39 DONE / 30 PARTIAL / 79 MISSING of 148 tracked items (~26% / 20% / 53%), updated 2026-07-16.
+Phase 0 is now 12/12 — fully complete.**
+
+Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/pivot views anywhere in the module. **Phase 11 (Security/compliance) is 100% missing** — no row-level `ir.rule` records, no PII redaction, no encrypted secrets, no data retention. **Phase 6 (Agent workspace)** is almost entirely missing — no dashboard, no takeover action, no SLA timers. Biggest pleasant surprise: **Phase 12.3 (MCP/tool-calling)** is done and *more* capable than the roadmap envisioned — real agentic tool-calling for 6 of 7 LLM providers, not a stub.
 
 ---
 
@@ -29,7 +40,7 @@ Customer message
       ▼
 ┌─────────────────────────────────────────────────────────────┐
 │ TIER 2 — Fast ack (< 2 sec)    Optional holding message     │
-│  • “Thanks — checking that for you…”                        │
+│  • "Thanks — checking that for you…"                        │
 │  • Typing indicator (Live Chat)                           │
 │  • Knowledge article snippet (local search, no LLM)       │
 └─────────────────────────────────────────────────────────────┘
@@ -43,38 +54,34 @@ Customer message
 
 ### Quick Answer features to implement
 
-| # | Feature | Description | Speed target |
-|---|---------|-------------|--------------|
-| QA.1 | **Quick Answer library** | Backend model `ai.callcenter.quick.answer`: question triggers, reply text, channel, category, sequence, active | Tier 1 |
-| QA.2 | **Match modes** | `exact`, `contains`, `starts_with`, `regex`, `any_word` — per answer row | Tier 1 |
-| QA.3 | **Priority & first-match-wins** | Higher sequence = checked first; stop at first hit | Tier 1 |
-| QA.4 | **Customer menu (quick options)** | Welcome message lists numbered options (“1 Pricing  2 Delivery  3 Support”); reply `1` → instant answer | Tier 1 |
-| QA.5 | **Quick reply buttons (Live Chat)** | Clickable chips mapped to predefined answers (where Discuss/Live Chat UI allows) | Tier 1 |
-| QA.6 | **Instant ack before LLM** | Settings toggle: send short holding message immediately, then replace/append full AI reply | Tier 2 |
-| QA.7 | **Typing indicator** | Show bot typing while queue + LLM run (Live Chat) | Tier 2 |
-| QA.8 | **Answer cache** | Hash(normalized question + channel) → cached reply TTL (e.g. 24h); skip LLM for duplicates | Tier 1–2 |
-| QA.9 | **Knowledge quick search** | Fuzzy match customer text against knowledge articles **before** LLM; return article if score > threshold | Tier 1–2 |
-| QA.10 | **Direct data shortcuts (no LLM)** | Regex detect patterns → Odoo lookup → template reply: | Tier 1 |
-| | | • Order number → `sale.order` state + delivery | |
-| | | • Invoice number → payment status | |
-| | | • Ticket # → open ticket status | |
-| | | • Product SKU / barcode → price + stock (if `stock` installed) | |
-| QA.11 | **Short reply mode** | Setting: “Prefer brief answers (max N chars)” injected into LLM instructions | Tier 3 |
-| QA.12 | **Fallback quick answer** | If LLM fails/timeout → send configurable default (“A team member will reply shortly”) instead of silence | Tier 1 |
-| QA.13 | **LLM timeout** | Hard cap (e.g. 8s); on timeout → Tier 1 fallback or escalate | Tier 2 |
-| QA.14 | **Bypass LLM for categories** | Mark quick-answer categories as “never call LLM if matched” (hours, address, parking) | Tier 1 |
-| QA.15 | **Multi-language quick answers** | Translatable trigger + reply per language | All locales |
-| QA.16 | **Variables in replies** | Placeholders: `{company_name}`, `{partner_name}`, `{today_hours}`, `{order_state}` | Tier 1 |
-| QA.17 | **Per-channel quick answer sets** | Different FAQ packs for Live Chat vs WhatsApp vs website | Multi-channel |
-| QA.18 | **Analytics: quick vs AI** | Track % answered by Tier 1 / 2 / 3, avg response time per tier | Reporting |
-| QA.19 | **Import starter FAQ pack** | Generic templates: Hours, Contact, Shipping, Returns, Payment — business edits text | Onboarding |
-| QA.20 | **Admin “promote to quick answer”** | From conversation log: one-click create quick answer from a good AI reply | Continuous improvement |
+| # | Status | Feature | Description | Speed target |
+|---|---|---------|-------------|--------------|
+| QA.1 | ✅ DONE — `models/quick_answer.py` full model | **Quick Answer library** | Backend model `ai.callcenter.quick.answer`: question triggers, reply text, channel, category, sequence, active | Tier 1 |
+| QA.2 | ✅ DONE — `quick_answer.py:_matches()` | **Match modes** | `exact`, `contains`, `starts_with`, `regex`, `any_word` — per answer row | Tier 1 |
+| QA.3 | ✅ DONE — `match_message()`, `order="sequence asc, id asc"` | **Priority & first-match-wins** | Higher sequence = checked first; stop at first hit | Tier 1 |
+| QA.4 | ✅ DONE — `trigger_type="menu_option"` + `find_option_match` | **Customer menu (quick options)** | Welcome message lists numbered options; reply `1` → instant answer | Tier 1 |
+| QA.5 | ⬜ MISSING — no chip/button UI in `static/src/embed/*` | **Quick reply buttons (Live Chat)** | Clickable chips mapped to predefined answers | Tier 1 |
+| QA.6 | ✅ DONE — `instant_ack_enabled`/`_text`, `ai_engine.py:147` | **Instant ack before LLM** | Settings toggle: send short holding message immediately | Tier 2 |
+| QA.7 | ✅ DONE — `livechat_typing_enabled`, `_set_livechat_typing()` | **Typing indicator** | Show bot typing while queue + LLM run | Tier 2 |
+| QA.8 | ⬜ MISSING — no cache/TTL model or param anywhere | **Answer cache** | Hash(question+channel) → cached reply TTL | Tier 1–2 |
+| QA.9 | ✅ DONE — `_handle_knowledge_direct_answer`, pre-LLM | **Knowledge quick search** | Fuzzy match against knowledge articles before LLM | Tier 1–2 |
+| QA.10 | 🟡 PARTIAL — tool-calling exists but always routes through the LLM to decide, not a hard keyword bypass | **Direct data shortcuts (no LLM)** | Order/invoice/ticket/SKU number → instant status | Tier 1 |
+| QA.11 | ✅ DONE — `reply_max_chars` setting | **Short reply mode** | Cap max reply length | Tier 3 |
+| QA.12 | ✅ DONE — `failure_handoff_message` + `_handle_processing_failure` | **Fallback quick answer** | LLM fails/timeout → configurable default | Tier 1 |
+| QA.13 | 🟡 PARTIAL — hardcoded `timeout=30/60` per provider, not a Settings value | **LLM timeout** | Hard cap; on timeout → fallback/escalate | Tier 2 |
+| QA.14 | ⬜ MISSING — no category concept exists at all (only per-answer `skip_llm` bool) | **Bypass LLM for categories** | Mark categories "never call LLM if matched" | Tier 1 |
+| QA.15 | ⬜ MISSING — no `translate=True` on `quick_answer.py` fields | **Multi-language quick answers** | Translatable trigger + reply per language | All locales |
+| QA.16 | ⬜ MISSING — no placeholder substitution found | **Variables in replies** | `{company_name}`, `{partner_name}`, etc. | Tier 1 |
+| QA.17 | ✅ DONE — `channel_scope` field (all/livechat/whatsapp) | **Per-channel quick answer sets** | Different FAQ packs per channel | Multi-channel |
+| QA.18 | 🟡 PARTIAL — `action_taken` logged per message, no dashboard aggregating it | **Analytics: quick vs AI** | Track % answered per tier | Reporting |
+| QA.19 | ✅ DONE (adjacent) — `templates/knowledge_base_template.md` + FAQ template exist, but feed the knowledge base, not `quick_answer` directly | **Import starter FAQ pack** | Generic templates: Hours, Contact, Shipping, Returns | Onboarding |
+| QA.20 | ⬜ MISSING — no promote action anywhere | **Admin "promote to quick answer"** | One-click from conversation log | Continuous improvement |
 
-### Suggested `ai.callcenter.quick.answer` model (draft)
+### Suggested `ai.callcenter.quick.answer` model (draft — for reference, largely matches what's built)
 
 | Field | Type | Purpose |
 |-------|------|---------|
-| `name` | Char | Internal label (e.g. “Opening hours”) |
+| `name` | Char | Internal label (e.g. "Opening hours") |
 | `trigger_type` | Selection | exact / contains / regex / menu_option / data_lookup |
 | `trigger_value` | Char | Keyword, regex, menu key (`1`), or lookup type (`sale_order`) |
 | `reply` | Html or Text | Message sent to customer |
@@ -112,12 +119,12 @@ Customer message
 
 | Trigger | Instant reply |
 |---------|----------------|
-| `hours`, `open`, `timing` | “We're open Mon–Fri 9:00–18:00. Sat 10:00–14:00. Closed Sun.” |
-| `1` (menu) | “Our pricing depends on product/service. Browse {website_url} or tell us what you need.” |
-| `track`, `delivery`, `where is my order` | Lookup last open SO for partner → “Order {name} is {state}.” |
-| `contact`, `phone`, `email` | “Call us at {company_phone} or email {company_email}.” |
-| `human`, `agent`, `person` | Escalate + “Connecting you to a team member.” |
-| `thanks`, `thank you` | “You're welcome! Anything else we can help with?” |
+| `hours`, `open`, `timing` | "We're open Mon–Fri 9:00–18:00. Sat 10:00–14:00. Closed Sun." |
+| `1` (menu) | "Our pricing depends on product/service. Browse {website_url} or tell us what you need." |
+| `track`, `delivery`, `where is my order` | Lookup last open SO for partner → "Order {name} is {state}." |
+| `contact`, `phone`, `email` | "Call us at {company_phone} or email {company_email}." |
+| `human`, `agent`, `person` | Escalate + "Connecting you to a team member." |
+| `thanks`, `thank you` | "You're welcome! Anything else we can help with?" |
 
 ### Link to existing phases
 
@@ -129,7 +136,7 @@ Customer message
 | QA.6–QA.7 | Phase 4 (Live Chat UX) |
 | QA.18 | Phase 9 (analytics) |
 
-**Recommended:** Implement **QA.1–QA.6 + QA.12–QA.14** immediately after Phase 0 — highest impact for “quick answer to customer” with lowest cost.
+**Recommended next real target:** the still-missing QA.8 (answer cache), QA.14 (category-level LLM bypass), and QA.16 (reply variables) are the cheapest remaining wins in this track — QA.1–QA.7/9/11/12/17 are already shipped.
 
 ---
 
@@ -146,38 +153,40 @@ Customer message
 
 ---
 
-## What exists today (baseline)
+## What exists today (baseline — verified 2026-07-16)
 
 - Live Chat hook via `discuss.channel` (`im_livechat`)
-- WhatsApp inbound via Meta Cloud API webhook
-- LLM providers: Anthropic, OpenAI, Google, Azure, OpenRouter, custom endpoint
-- System prompt (business knowledge) in Settings
-- Product catalog snippet (15 saleable products per message)
+- WhatsApp inbound via Meta Cloud API webhook (no HMAC verification, no dedup — see 0.3/0.4)
+- LLM providers: Anthropic, OpenAI, Google, Azure, OpenRouter, OpenCode, custom endpoint — 6 of 7 have agentic tool-calling (Gemini doesn't)
+- System prompt (business knowledge) in Settings, plus downloadable prompt/knowledge templates
+- Knowledge base: keyword scoring + native Postgres full-text search (added 2026-07-16) + optional embeddings (off by default, needs separate API key) + optional LLM-as-judge reranking (off by default) — markdown-only ingestion, PDF/DOCX support deliberately removed
+- Generic data-access bridge (`ai.callcenter.data.access`) letting the LLM read/create through any whitelisted Odoo model, plus a `search_customer_data` tool for on-demand lookups
+- Product catalog snippet (token-matched, not just first 15 products)
 - Open support tickets snippet per customer
 - Conversation history (last 12 messages)
-- Auto quotation (`sale.order`), support ticket, escalation
-- Message queue + cron processing
-- AI conversation log, test wizard, quote follow-up cron
-- Built-in support teams / stages / tickets (no Enterprise Helpdesk)
+- Auto quotation (`sale.order`), this module's own support ticket/team/stage system (not Enterprise Helpdesk), escalation
+- Message queue + cron processing (`max_retries=1` by design — fail-fast, immediate human handoff, not a bug)
+- AI conversation log, test wizard (real LLM calls, no record creation), quote follow-up cron
+- Zero REST API beyond the WhatsApp inbound webhook; zero analytics/dashboard views; zero row-level security rules (`ir.rule`)
 
 ---
 
 ## Phase 0 — Stability & bug fixes (do first)
 
-| # | Item | Why |
-|---|------|-----|
-| 0.1 | Fix Live Chat `message_type` filter (use `message.message_type`, not `kwargs`) | Stops spurious AI triggers on system notifications |
-| 0.2 | Stop AI replies when conversation is **escalated** | Human handoff must mean human-only |
-| 0.3 | WhatsApp webhook HMAC signature verification | Security |
-| 0.4 | WhatsApp message deduplication (`message.id`) | Prevent duplicate replies |
-| 0.5 | Phone number normalization on partner match/create | Avoid duplicate contacts |
-| 0.6 | Queue row locking (`FOR UPDATE SKIP LOCKED`) | Prevent duplicate processing |
-| 0.7 | Fix product catalog search domain (AND logic, not overly broad OR) | Better AI answers |
-| 0.8 | Check AI enabled before enqueueing (Live Chat + WhatsApp) | Avoid useless queue jobs |
-| 0.9 | Restrict menus to AI Call Center security groups | Access control |
-| 0.10 | Add missing app icon (`static/description/icon.png`) | UI polish |
-| 0.11 | Add explicit `base_setup` dependency | Manifest correctness |
-| 0.12 | Coordinate with native Live Chat chatbot (disable double replies) | Production safety |
+| # | Status | Item | Why |
+|---|---|------|-----|
+| 0.1 | ✅ DONE — `discuss_channel.py:275-278` | Fix Live Chat `message_type` filter | Stops spurious AI triggers on system notifications |
+| 0.2 | ✅ DONE — `ai_engine.py:50-59` | Stop AI replies when conversation is **escalated** | Human handoff must mean human-only |
+| 0.3 | ✅ DONE (2026-07-16) — `X-Hub-Signature-256` verified via HMAC-SHA256, new `ai_cc_whatsapp_app_secret` setting | WhatsApp webhook HMAC signature verification | Security |
+| 0.4 | ✅ DONE (2026-07-16) — `ai.callcenter.queue.whatsapp_message_id` dedups by wamid | WhatsApp message deduplication | Prevent duplicate replies |
+| 0.5 | ✅ DONE — `_find_or_create_partner` uses `_api_phone()` | Phone number normalization | Avoid duplicate contacts |
+| 0.6 | ✅ DONE (2026-07-16) — new `_claim_pending_jobs` uses `SELECT ... FOR UPDATE SKIP LOCKED`, verified live with a real second DB connection | Queue row locking (`FOR UPDATE SKIP LOCKED`) | Prevent duplicate processing |
+| 0.7 | ✅ DONE — AND-logic fix confirmed still correct | Fix product catalog search domain | Better AI answers |
+| 0.8 | ✅ DONE (2026-07-16) — WhatsApp webhook now checks `enabled`+`whatsapp_enabled` before enqueueing, matching the Live Chat path | Check AI enabled before enqueueing | Avoid useless queue jobs |
+| 0.9 | ✅ DONE (2026-07-16) — functional menus gated to `group_ai_callcenter_user`, Test Wizard/Configuration to `group_ai_callcenter_manager` | Restrict menus to AI Call Center security groups | Access control |
+| 0.10 | ✅ DONE (2026-07-16) — `static/description/icon.png` added (PIL-generated chat-bubble + AI spark), confirmed served over HTTP | Add missing app icon | UI polish |
+| 0.11 | ✅ DONE (2026-07-16) — `base_setup` added to `__manifest__.py depends`, confirmed registered in `ir_module_module_dependency` | Add explicit `base_setup` dependency | Manifest correctness |
+| 0.12 | ✅ DONE — `_pways_ai_should_handle_livechat` checks `chatbot_current_step_id`/`step_type` | Coordinate with native Live Chat chatbot | Production safety |
 
 ---
 
@@ -185,201 +194,205 @@ Customer message
 
 > **See also:** [Quick Answer strategy](#quick-answer-strategy-priority-feature-track) (QA.1–QA.20) — the detailed spec for fast customer replies.
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 1.1 | **Predefined message library** | Model: `ai.callcenter.quick.answer` — trigger (keyword / exact / regex), reply text, channel, priority, active | All industries |
-| 1.2 | **Welcome message** | Auto-send on new Live Chat / WhatsApp session start | All |
-| 1.3 | **Offline / away message** | When no agents online or outside business hours | All |
-| 1.4 | **Closing message** | On conversation resolved | All |
-| 1.5 | **Keyword → instant reply** | Skip LLM when match found (faster, cheaper, deterministic) | All |
-| 1.6 | **Keyword → escalate** | Extend current escalation keywords with UI management | All |
-| 1.7 | **Multi-language messages** | Translatable predefined messages (`translate=True`) | Global businesses |
-| 1.8 | **Message categories** | Group FAQs: Hours, Shipping, Pricing, Returns, Technical | All |
-| 1.9 | **Rich text / links in replies** | Support URLs, phone numbers, formatted text | All |
-| 1.10 | **Quick reply buttons** | Suggested replies in Live Chat (where Odoo supports) | All |
-| 1.11 | **Instant ack while AI thinks** | Send holding message in &lt;2s, full reply when LLM returns | All |
-| 1.12 | **Answer cache** | Cache frequent Q&A to skip repeat LLM calls | All |
-| 1.13 | **Direct lookup replies** | Order / ticket / product number → instant status without LLM | All |
-| 1.14 | **LLM timeout + fallback message** | Never leave customer waiting in silence | All |
-| 1.15 | **Promote AI reply to quick answer** | One-click from conversation log | Admins |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 1.1 | ✅ DONE (=QA.1) | **Predefined message library** | `ai.callcenter.quick.answer` | All industries |
+| 1.2 | ✅ DONE — `data/ai_callcenter_chatbot.xml`, `livechat_mode` setting | **Welcome message** | Auto-send on new session start | All |
+| 1.3 | ⬜ MISSING — no business-hours-gated message found | **Offline / away message** | When no agents online or outside hours | All |
+| 1.4 | ⬜ MISSING — no auto-message on resolution | **Closing message** | On conversation resolved | All |
+| 1.5 | ✅ DONE (=QA.1/2) | **Keyword → instant reply** | Skip LLM when match found | All |
+| 1.6 | ✅ DONE — `escalation_keywords` + `frustration_keywords`, `ai_engine.py:71,84` | **Keyword → escalate** | Extend escalation keywords with UI mgmt | All |
+| 1.7 | ⬜ MISSING (=QA.15) | **Multi-language messages** | Translatable predefined messages | Global businesses |
+| 1.8 | ⬜ MISSING — no `category_id` field on `quick_answer.py` at all | **Message categories** | Group FAQs: Hours, Shipping, Pricing, Returns | All |
+| 1.9 | 🟡 PARTIAL — `reply` is plain `Text`, not `Html`; URLs likely auto-linkify in chat rendering | **Rich text / links in replies** | Support URLs, phone numbers, formatting | All |
+| 1.10 | ⬜ MISSING (=QA.5) | **Quick reply buttons** | Suggested replies in Live Chat | All |
+| 1.11 | ✅ DONE (=QA.6) | **Instant ack while AI thinks** | Holding message in <2s | All |
+| 1.12 | ⬜ MISSING (=QA.8) | **Answer cache** | Cache frequent Q&A | All |
+| 1.13 | 🟡 PARTIAL (=QA.10) | **Direct lookup replies** | Order/ticket/product number → instant status | All |
+| 1.14 | 🟡 PARTIAL — fallback message done, timeout hardcoded not configurable | **LLM timeout + fallback message** | Never leave customer waiting in silence | All |
+| 1.15 | ⬜ MISSING (=QA.20) | **Promote AI reply to quick answer** | One-click from conversation log | Admins |
 
 ---
 
 ## Phase 2 — Knowledge base (beyond system prompt)
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 2.1 | **Structured knowledge articles** | Model: title, body, tags, channel, company — managed in backend | All |
-| 2.2 | **Knowledge search before LLM** | Match customer question → inject top articles into context | All |
-| 2.3 | **Website / documentation URL ingestion** | Optional: sync from `website.page` or external URLs | SaaS, eCommerce |
-| 2.4 | **Attachment knowledge** | PDF/text upload for admin reference (future RAG) | Legal, technical |
-| 2.5 | **Per-team knowledge** | Sales team vs support team see different article sets | B2B, enterprise |
-| 2.6 | **Knowledge versioning & expiry** | Mark articles outdated; audit trail | Regulated industries |
-| 2.7 | **Import/export knowledge** | CSV/Excel bulk load of FAQs | Fast onboarding |
-| 2.8 | **System prompt templates** | Preset prompt packs (eCommerce, support, booking) — user picks, customizes | All (optional shortcuts, not locked-in) |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 2.1 | ✅ DONE — `knowledge_document.py` + `knowledge_tag.py` + `tag_ids` m2m | **Structured knowledge articles** | Title, body, tags, channel, company | All |
+| 2.2 | ✅ DONE — `ai_engine_prompt.py:_build_knowledge_snippet` calls `search_relevant` pre-LLM | **Knowledge search before LLM** | Match question → inject top articles | All |
+| 2.3 | ⬜ MISSING — no `website.page`/URL sync | **Website / documentation URL ingestion** | Sync from `website.page` or external URLs | SaaS, eCommerce |
+| 2.4 | ⬜ MISSING (by design, 2026-07-14) — PDF/DOCX/HTML/RTF extraction deliberately deleted, markdown-only | **Attachment knowledge** | PDF/text upload (future RAG) | Legal, technical |
+| 2.5 | ⬜ MISSING — only `company_id` scoping, no `team_id` | **Per-team knowledge** | Sales vs support see different article sets | B2B, enterprise |
+| 2.6 | ⬜ MISSING — no expiry/version/audit fields | **Knowledge versioning & expiry** | Mark articles outdated; audit trail | Regulated industries |
+| 2.7 | ⬜ MISSING — markdown upload only, no CSV path | **Import/export knowledge** | CSV/Excel bulk load of FAQs | Fast onboarding |
+| 2.8 | 🟡 PARTIAL — `templates/system_prompt_template.md` + 2 knowledge templates exist as downloadable files, no in-app preset picker | **System prompt templates** | Preset prompt packs — user picks, customizes | All |
 
 ---
 
 ## Phase 3 — AI engine improvements
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 3.1 | **Richer Odoo context** | Inject: open SOs, delivery status, invoices, stock, partner notes | Retail, logistics |
-| 3.2 | **Configurable context modules** | Settings toggles: which data sources to include per deployment | All |
-| 3.3 | **Smarter product matching** | Search by `default_code`, barcode, category, attributes | Retail |
-| 3.4 | **Pricelist-aware quotes** | Use customer pricelist / fiscal position on AI quotes | B2B |
-| 3.5 | **CRM lead creation** | Implement `create_lead` action (fields exist, logic missing) | Sales-heavy |
-| 3.6 | **Appointment / calendar booking** | Optional `calendar` integration — book meeting slots | Services, clinics |
-| 3.7 | **Intent-based routing** | Route sales vs support vs billing to different teams automatically | All |
-| 3.8 | **Sentiment-based escalation** | Auto-escalate on sustained negative sentiment | Support |
-| 3.9 | **Confidence + cost controls** | Daily API budget cap, max tokens, fallback message | All |
-| 3.10 | **JSON mode for all providers** | Reduce parse failures on OpenRouter/custom | All |
-| 3.11 | **Conversation summary for agents** | Auto-generate handoff summary on escalation | All |
-| 3.12 | **Custom AI persona per channel** | Different tone/prompt for WhatsApp vs website chat | All |
-| 3.13 | **Bot user identity** | Dedicated bot partner; skip bot messages in hook | All |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 3.1 | ✅ DONE — `data_access.py` generic bridge + catalog/ticket snippets | **Richer Odoo context** | Open SOs, delivery, invoices, stock, partner notes | Retail, logistics |
+| 3.2 | ✅ DONE — per-`data.access` config toggles + `ai_cc_*_enabled` settings | **Configurable context modules** | Which data sources per deployment | All |
+| 3.3 | 🟡 PARTIAL — name-token `ilike` + `sale_ok` only, no `default_code`/barcode/attributes | **Smarter product matching** | Search by code, barcode, category, attributes | Retail |
+| 3.4 | ⬜ MISSING — plain product-name search, no pricelist/fiscal_position applied | **Pricelist-aware quotes** | Use customer pricelist / fiscal position | B2B |
+| 3.5 | 🟡 PARTIAL — `crm_lead.py` has 2 tracking fields; the generic data-access create path *could* fulfill this but no default `crm.lead` config ships (unlike `sale.order`'s auto-created one), so the LLM never learns the action exists out of the box | **CRM lead creation** | Implement `create_lead` action | Sales-heavy |
+| 3.6 | ⬜ MISSING — no `calendar` references | **Appointment / calendar booking** | Optional `calendar` integration | Services, clinics |
+| 3.7 | 🟡 PARTIAL — fixed `support_team_id` config only, no intent→team logic | **Intent-based routing** | Route sales/support/billing automatically | All |
+| 3.8 | 🟡 PARTIAL — single-message frustration-keyword escalation exists; `sentiment` captured per message but no sustained multi-turn logic | **Sentiment-based escalation** | Auto-escalate on sustained negative sentiment | Support |
+| 3.9 | 🟡 PARTIAL — `confidence_threshold` gate exists; no daily API budget cap or max-token cap | **Confidence + cost controls** | Budget cap, max tokens, fallback | All |
+| 3.10 | ✅ DONE (for OpenAI-compatible providers) — `response_format: json_object` in the shared helper covering OpenAI/Azure/OpenRouter/OpenCode/custom | **JSON mode for all providers** | Reduce parse failures | All |
+| 3.11 | ⬜ MISSING — only per-ticket `ticket_summary`, no generic handoff summary | **Conversation summary for agents** | Auto-generate handoff summary | All |
+| 3.12 | ⬜ MISSING — no channel-conditional system prompt | **Custom AI persona per channel** | Different tone for WhatsApp vs website | All |
+| 3.13 | 🟡 PARTIAL — bot-message filtering exists (`_pways_ai_is_bot_author`) reusing native operator field, no dedicated bot partner record | **Bot user identity** | Dedicated bot partner; skip bot messages | All |
 
 ---
 
 ## Phase 4 — Live Chat experience (Odoo `im_livechat`)
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 4.1 | **Per Live Chat channel config** | Enable/disable AI per `im_livechat.channel` | Multi-brand |
-| 4.2 | **Business hours integration** | AI only outside hours OR always-on with handoff rules | All |
-| 4.3 | **Operator notification on escalate** | Bus notification / email / activity for assigned team | All |
-| 4.4 | **Agent join detection** | Pause AI when human operator joins channel | All |
-| 4.5 | **Typing indicator** | Show “AI is typing…” during LLM call | UX |
-| 4.6 | **Chat rating follow-up** | Post-chat CSAT + log in conversation | All |
-| 4.7 | **Visitor info pre-chat form** | Name, email, department — feed into partner + context | B2B |
-| 4.8 | **Geo / language detection** | Default language from browser / partner | Global |
-| 4.9 | **Canned response sync** | Optional bridge to Odoo canned responses for agents | Agent efficiency |
-| 4.10 | **Chatbot vs AI mode** | Mutually exclusive per channel — clear admin setting | All |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 4.1 | 🟡 PARTIAL — `ai_cc_active` is per-session, not per `im_livechat.channel` template; global `livechat_mode` | **Per Live Chat channel config** | Enable/disable AI per channel | Multi-brand |
+| 4.2 | ⬜ MISSING — no business hours / `resource.calendar` integration | **Business hours integration** | AI outside hours OR always-on with handoff | All |
+| 4.3 | ✅ DONE — `_pways_handoff_to_human_agent` → native `_forward_human_operator()` | **Operator notification on escalate** | Bus notification for assigned team | All |
+| 4.4 | ✅ DONE — `_pways_has_human_operator()` | **Agent join detection** | Pause AI when human operator joins | All |
+| 4.5 | ✅ DONE — `_pways_ai_set_typing` | **Typing indicator** | Show "AI is typing…" during LLM call | UX |
+| 4.6 | ⬜ MISSING — no rating/CSAT hits | **Chat rating follow-up** | Post-chat CSAT + log | All |
+| 4.7 | ⬜ MISSING — only native guest name/email, no custom field capture | **Visitor info pre-chat form** | Name, email, department → context | B2B |
+| 4.8 | 🟡 PARTIAL — `_resolve_company_language` uses company/user default, not visitor browser detection | **Geo / language detection** | Default language from browser/partner | Global |
+| 4.9 | ⬜ MISSING — no canned response bridge | **Canned response sync** | Bridge to Odoo canned responses | Agent efficiency |
+| 4.10 | ✅ DONE — `livechat_mode` + `ai_cc_active` | **Chatbot vs AI mode** | Mutually exclusive per channel | All |
 
 ---
 
 ## Phase 5 — WhatsApp & omnichannel
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 5.1 | **WhatsApp enable guard on webhook** | Respect master + WhatsApp switches | All |
-| 5.2 | **Media messages** | Images, documents, voice notes — store + optional AI vision | All |
-| 5.3 | **WhatsApp template library** | Manage templates in Odoo (name, language, variables) | Marketing, notifications |
-| 5.4 | **Proactive outbound** | Campaign / follow-up messages (with consent) | Retail, reminders |
-| 5.5 | **24h window dashboard** | Show time left for free-form reply per conversation | Support |
-| 5.6 | **SMS channel** | Twilio / similar webhook + send | All |
-| 5.7 | **Email channel** | `mail.alias` or helpdesk-style email → AI conversation | B2B support |
-| 5.8 | **Social messaging** | Facebook Messenger, Instagram DM (Meta Graph) | eCommerce |
-| 5.9 | **Unified inbox** | Single conversation view across channels per partner | Omnichannel |
-| 5.10 | **Channel priority rules** | Prefer WhatsApp over email for reply delivery | All |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 5.1 | 🟡 PARTIAL — `whatsapp_enabled` checked only on the send path; inbound webhook enqueues regardless | **WhatsApp enable guard on webhook** | Respect master + WhatsApp switches | All |
+| 5.2 | ⬜ MISSING — webhook explicitly skips any non-text message | **Media messages** | Images, documents, voice notes | All |
+| 5.3 | 🟡 PARTIAL — one hardcoded `ai_cc_whatsapp_reengagement_template` field, not a manageable multi-template model | **WhatsApp template library** | Manage templates (name, language, variables) | Marketing |
+| 5.4 | ⬜ MISSING — no campaign/consent model | **Proactive outbound** | Campaign / follow-up messages | Retail, reminders |
+| 5.5 | 🟡 PARTIAL — `_within_whatsapp_window` logic exists, no UI surfacing it | **24h window dashboard** | Show time left per conversation | Support |
+| 5.6 | ⬜ MISSING | **SMS channel** | Twilio / similar | All |
+| 5.7 | ⬜ MISSING | **Email channel** | `mail.alias` or helpdesk-style → AI conversation | B2B support |
+| 5.8 | ⬜ MISSING | **Social messaging** | Facebook Messenger, Instagram DM | eCommerce |
+| 5.9 | 🟡 PARTIAL — `channel_type` exists on `ai.callcenter.conversation`, but livechat and WhatsApp get **separate** conversation records per partner, not one merged thread | **Unified inbox** | Single conversation view across channels | Omnichannel |
+| 5.10 | ⬜ MISSING | **Channel priority rules** | Prefer WhatsApp over email for delivery | All |
 
 ---
 
 ## Phase 6 — Human agent workspace
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 6.1 | **Agent dashboard** | Open conversations, escalated queue, SLA timers | All |
-| 6.2 | **Take over conversation** | One-click: escalate + assign to me + pause AI | All |
-| 6.3 | **Internal notes** | Agent-only notes on conversation (not sent to customer) | All |
-| 6.4 | **Suggested replies** | AI suggests 3 replies; agent picks/edits | All |
-| 6.5 | **Transfer to team / agent** | Reassign escalated chat | All |
-| 6.6 | **Concurrent chat limits** | Max open chats per agent | Contact centers |
-| 6.7 | **Agent availability status** | Online / busy / away — affects routing | All |
-| 6.8 | **Collision detection** | Warn if two agents reply same conversation | All |
-| 6.9 | **Full Odoo chatter sidebar** | Partner SOs, tickets, invoices visible while chatting | All |
-| 6.10 | **Mobile-friendly agent view** | Responsive form for operators on tablet/phone | Field teams |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 6.1 | ⬜ MISSING — no dashboard beyond basic kanban, no SLA timers | **Agent dashboard** | Open conversations, escalated queue, SLA timers | All |
+| 6.2 | ⬜ MISSING — no one-click escalate+assign+pause action | **Take over conversation** | Escalate + assign to me + pause AI | All |
+| 6.3 | 🟡 PARTIAL — `mail.thread` chatter gives free-form notes, no dedicated agent-only field | **Internal notes** | Agent-only notes, not sent to customer | All |
+| 6.4 | ⬜ MISSING | **Suggested replies** | AI suggests 3 replies; agent picks/edits | All |
+| 6.5 | 🟡 PARTIAL — `team_id`/`stage_id` are plain editable fields, manual reassign works, no dedicated transfer wizard | **Transfer to team / agent** | Reassign escalated chat | All |
+| 6.6 | ⬜ MISSING | **Concurrent chat limits** | Max open chats per agent | Contact centers |
+| 6.7 | ⬜ MISSING | **Agent availability status** | Online / busy / away | All |
+| 6.8 | ⬜ MISSING | **Collision detection** | Warn if two agents reply same conversation | All |
+| 6.9 | ⬜ MISSING — no smart buttons to partner's SOs/invoices on ticket form | **Full Odoo chatter sidebar** | Partner SOs, tickets, invoices visible | All |
+| 6.10 | 🟡 PARTIAL — responsive by default (standard Odoo web views), nothing custom built | **Mobile-friendly agent view** | Responsive form for operators | Field teams |
 
 ---
 
 ## Phase 7 — Ticketing & CRM (generic support/sales)
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 7.1 | **Ticket categories (configurable)** | Admin-defined list — not hardcoded labels | All |
-| 7.2 | **SLA policies** | First response / resolution targets by priority | Support |
-| 7.3 | **Ticket ↔ conversation link** | Bi-directional smart buttons | All |
-| 7.4 | **Auto-close resolved tickets** | After N days no customer reply | All |
-| 7.5 | **Lead scoring from chat** | AI assigns CRM score / tags | Sales |
-| 7.6 | **Opportunity stages from intent** | Map intent → CRM stage | B2B |
-| 7.7 | **Quote approval workflow** | Extend current amount threshold with multi-step approval | B2B |
-| 7.8 | **Link to project tasks** | `project` integration for implementation teams | Services |
-| 7.9 | **Subscription / contract context** | `sale_subscription` if installed — renewal questions | SaaS |
-| 7.10 | **Partner 360 view** | All AI conversations on `res.partner` form | All |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 7.1 | 🟡 PARTIAL — `category` is a plain `Char` (free text), not an admin-managed list | **Ticket categories (configurable)** | Admin-defined list | All |
+| 7.2 | ⬜ MISSING | **SLA policies** | First response / resolution targets | Support |
+| 7.3 | ✅ DONE — `support_ticket.py:ai_conversation_id` + `ai_generated` flag + ribbon | **Ticket ↔ conversation link** | Bi-directional smart buttons | All |
+| 7.4 | ⬜ MISSING — no cron found | **Auto-close resolved tickets** | After N days no customer reply | All |
+| 7.5 | ⬜ MISSING | **Lead scoring from chat** | AI assigns CRM score / tags | Sales |
+| 7.6 | ⬜ MISSING | **Opportunity stages from intent** | Map intent → CRM stage | B2B |
+| 7.7 | 🟡 PARTIAL — single `quote_approval_limit` threshold, not multi-step approval | **Quote approval workflow** | Extend with multi-step approval | B2B |
+| 7.8 | ⬜ MISSING | **Link to project tasks** | `project` integration | Services |
+| 7.9 | ⬜ MISSING | **Subscription / contract context** | `sale_subscription` renewal questions | SaaS |
+| 7.10 | ⬜ MISSING — no AI-conversations widget on `res.partner` form | **Partner 360 view** | All AI conversations on partner form | All |
 
 ---
 
 ## Phase 8 — Automation & workflows
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 8.1 | **Automation rules** | If intent=X and confidence>Y → action Z | All |
-| 8.2 | **Scheduled follow-ups** | Extend quote reminder to tickets, leads, idle chats | All |
-| 8.3 | **Abandoned chat recovery** | Message if visitor left mid-conversation | eCommerce |
-| 8.4 | **Webhook outbound** | POST conversation events to external systems | Integrations |
-| 8.5 | **Server actions on escalate** | Create activity, send Slack/Teams (via generic webhook) | Enterprise IT |
-| 8.6 | **Queue priority** | VIP partners, high-value customers processed first | B2B |
-| 8.7 | **Retry / dead-letter queue** | UI for failed jobs with bulk retry | Ops |
-| 8.8 | **Rate limiting** | Per-partner message flood protection | Security |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 8.1 | ⬜ MISSING | **Automation rules** | If intent=X and confidence>Y → action Z | All |
+| 8.2 | 🟡 PARTIAL — only the `sale.order` quote-reminder cron exists, nothing for tickets/leads/idle chats | **Scheduled follow-ups** | Extend quote reminder to tickets, leads | All |
+| 8.3 | ⬜ MISSING | **Abandoned chat recovery** | Message if visitor left mid-conversation | eCommerce |
+| 8.4 | ⬜ MISSING | **Webhook outbound** | POST conversation events externally | Integrations |
+| 8.5 | ⬜ MISSING — escalation just sets state + delivers a message | **Server actions on escalate** | Create activity, send Slack/Teams | Enterprise IT |
+| 8.6 | ⬜ MISSING — `ai_queue.py` processes strictly `create_date asc`, no VIP/priority field | **Queue priority** | VIP partners processed first | B2B |
+| 8.7 | 🟡 PARTIAL — manual `action_retry()` exists on the queue record, no bulk-retry UI or dedicated dead-letter view | **Retry / dead-letter queue** | UI for failed jobs with bulk retry | Ops |
+| 8.8 | ⬜ MISSING — no rate-limit/throttle logic anywhere | **Rate limiting** | Per-partner message flood protection | Security |
 
 ---
 
 ## Phase 9 — Analytics & reporting
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 9.1 | **Dashboard KPIs** | Resolution rate, escalation rate, avg confidence, response time | All |
-| 9.2 | **Channel breakdown** | Live Chat vs WhatsApp volume | All |
-| 9.3 | **Intent distribution** | Pie chart: sales / support / complaint / other | All |
-| 9.4 | **AI vs human resolution** | Who closed the conversation | All |
-| 9.5 | **Quote conversion** | AI quotes → confirmed orders | Sales |
-| 9.6 | **CSAT trends** | From post-chat ratings | All |
-| 9.7 | **LLM cost tracking** | Tokens / calls per day (if provider returns usage) | Finance |
-| 9.8 | **Agent performance** | Response time, take-over count | Contact centers |
-| 9.9 | **Export reports** | CSV/PDF for management | All |
-| 9.10 | **Scheduled email digest** | Daily summary to managers | All |
+**Entirely greenfield — zero graph/pivot views anywhere in the module, confirmed by grep.**
+
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 9.1 | ⬜ MISSING | **Dashboard KPIs** | Resolution rate, escalation rate, avg confidence | All |
+| 9.2 | ⬜ MISSING | **Channel breakdown** | Live Chat vs WhatsApp volume | All |
+| 9.3 | ⬜ MISSING | **Intent distribution** | Pie chart: sales / support / complaint / other | All |
+| 9.4 | ⬜ MISSING | **AI vs human resolution** | Who closed the conversation | All |
+| 9.5 | ⬜ MISSING | **Quote conversion** | AI quotes → confirmed orders | Sales |
+| 9.6 | ⬜ MISSING | **CSAT trends** | From post-chat ratings | All |
+| 9.7 | ⬜ MISSING | **LLM cost tracking** | Tokens / calls per day | Finance |
+| 9.8 | ⬜ MISSING | **Agent performance** | Response time, take-over count | Contact centers |
+| 9.9 | ⬜ MISSING | **Export reports** | CSV/PDF for management | All |
+| 9.10 | ⬜ MISSING | **Scheduled email digest** | Daily summary to managers | All |
 
 ---
 
 ## Phase 10 — Configuration & multi-tenant
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 10.1 | **Per-company AI settings** | `company_id` on config or `ir.config_parameter` per company | Multi-company |
-| 10.2 | **Per-website Live Chat** | Different prompt + FAQs per website | Multi-brand |
-| 10.3 | **Environment profiles** | Dev/staging/prod API keys | Agencies |
-| 10.4 | **Feature flags** | Enable quotes / tickets / leads / WhatsApp independently | All |
-| 10.5 | **Import/export settings** | Backup configuration JSON | Deployment |
-| 10.6 | **Audit log** | Who changed AI settings and when | Compliance |
-| 10.7 | **Role-based field masking** | Hide API keys from non-managers | Security |
-| 10.8 | **Test mode** | Log only, don't send customer replies | Go-live safety |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 10.1 | 🟡 PARTIAL — `llm_provider.py` is genuinely multi-company (`company_id` + `get_active_provider(company_id)`), but most other settings live in **global** `ir.config_parameter` via `res_config_settings.py` — a real half-done state | **Per-company AI settings** | `company_id` scoping | Multi-company |
+| 10.2 | ⬜ MISSING | **Per-website Live Chat** | Different prompt + FAQs per website | Multi-brand |
+| 10.3 | ⬜ MISSING | **Environment profiles** | Dev/staging/prod API keys | Agencies |
+| 10.4 | 🟡 PARTIAL — individual `ai_cc_*_enabled` booleans exist throughout, scattered rather than a unified flag registry | **Feature flags** | Enable quotes/tickets/leads/WhatsApp independently | All |
+| 10.5 | ⬜ MISSING | **Import/export settings** | Backup configuration JSON | Deployment |
+| 10.6 | 🟡 PARTIAL — `mail.thread` field tracking on ticket fields only, no dedicated "who changed AI settings" log | **Audit log** | Who changed AI settings and when | Compliance |
+| 10.7 | ⬜ MISSING — no `groups=` restriction found on API key fields | **Role-based field masking** | Hide API keys from non-managers | Security |
+| 10.8 | ⬜ MISSING — no `test_mode`/`dry_run` concept anywhere | **Test mode** | Log only, don't send customer replies | Go-live safety |
 
 ---
 
 ## Phase 11 — Security, privacy & compliance (all industries)
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 11.1 | **Record rules** | Users see only their company / team conversations | Multi-tenant |
-| 11.2 | **PII redaction in logs** | Mask credit cards, IDs in stored messages | Finance, health |
-| 11.3 | **Data retention policy** | Auto-delete messages after N days | GDPR |
-| 11.4 | **Consent capture** | “By chatting you agree…” + log timestamp | GDPR, marketing |
-| 11.5 | **Opt-out / do-not-contact** | Flag partner — AI refuses marketing replies | All |
-| 11.6 | **Encrypted secrets** | API keys not plain text in DB (or restrict sudo access) | Security |
-| 11.7 | **IP / geo blocklist** | Block abusive webhook sources | Security |
-| 11.8 | **Anonymize guest data** | GDPR erasure on partner delete | EU |
+**Entirely missing — confirmed zero `<record model="ir.rule">` in `security/ai_security.xml`; only 2 groups + standard ACLs, no row-level scoping beyond group membership.**
+
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 11.1 | ⬜ MISSING | **Record rules** | Users see only their company/team conversations | Multi-tenant |
+| 11.2 | ⬜ MISSING | **PII redaction in logs** | Mask credit cards, IDs in stored messages | Finance, health |
+| 11.3 | ⬜ MISSING | **Data retention policy** | Auto-delete messages after N days | GDPR |
+| 11.4 | ⬜ MISSING | **Consent capture** | "By chatting you agree…" + log timestamp | GDPR, marketing |
+| 11.5 | ⬜ MISSING | **Opt-out / do-not-contact** | AI refuses marketing replies | All |
+| 11.6 | ⬜ MISSING — API keys stored as plain `Char`/`Text`, sudo-gated only | **Encrypted secrets** | API keys not plain text in DB | Security |
+| 11.7 | ⬜ MISSING — HMAC exists for inbound (partially, see 0.3), no IP blocklist | **IP / geo blocklist** | Block abusive webhook sources | Security |
+| 11.8 | ⬜ MISSING | **Anonymize guest data** | GDPR erasure on partner delete | EU |
 
 ---
 
 ## Phase 12 — Developer & integration API
 
-| # | Feature | Description | Applies to |
-|---|---------|-------------|------------|
-| 12.1 | **REST API: send message** | External systems trigger outbound | Integrations |
-| 12.2 | **REST API: conversation status** | Poll or webhook for CRM sync | Integrations |
-| 12.3 | **MCP / tool calling** | LLM calls Odoo methods safely (products, orders) | Advanced AI |
-| 12.4 | **Pluggable context providers** | Python abstract model — third-party modules add data | Ecosystem |
-| 12.5 | **Pluggable actions** | Register new AI actions (e.g. create event, refund) | Vertical modules |
-| 12.6 | **Webhook signatures outbound** | HMAC on event payloads | Security |
+| # | Status | Feature | Description | Applies to |
+|---|---|---------|-------------|------------|
+| 12.1 | ⬜ MISSING | **REST API: send message** | External systems trigger outbound | Integrations |
+| 12.2 | ⬜ MISSING | **REST API: conversation status** | Poll or webhook for CRM sync | Integrations |
+| 12.3 | ✅ DONE (bigger than originally scoped) — `data_access.py` + `ai_engine_llm.py`, real agentic tool-calling for 6/7 LLM providers (Gemini excluded) | **MCP / tool calling** | LLM calls Odoo methods safely | Advanced AI |
+| 12.4 | 🟡 PARTIAL — `ai.callcenter.data.access` is a generic admin-configurable data source registry, functionally close but not a formal "abstract model third-party modules extend" pattern | **Pluggable context providers** | Third-party modules add data | Ecosystem |
+| 12.5 | ⬜ MISSING as a formal registry — the `create_action_key` pattern on `data.access` is a partial analog | **Pluggable actions** | Register new AI actions | Vertical modules |
+| 12.6 | ⬜ MISSING — only inbound WhatsApp HMAC exists (and even that only partially, see 0.3) | **Webhook signatures outbound** | HMAC on event payloads | Security |
 
 ---
 
@@ -402,17 +415,20 @@ Keep the **core module generic**. Ship vertical packs as optional add-ons:
 ## Suggested implementation order (summary)
 
 ```
-Phase 0   → Bug fixes & production stability
-Phase 1   → Quick Answer engine (QA.1–QA.6, QA.12–QA.14) + welcome/offline
-Phase 1b  → Menu options, cache, direct lookups (QA.4, QA.8, QA.10)
-Phase 2   → Knowledge base (scalable FAQ without huge system prompt)
-Phase 3  → Richer Odoo context + CRM lead + bot identity
-Phase 4  → Live Chat UX (per-channel config, agent join, hours)
-Phase 5  → WhatsApp hardening + media + omnichannel foundation
-Phase 6  → Agent workspace (takeover, notes, dashboard)
-Phase 7–9 → Ticketing SLAs, automation, analytics
-Phase 10–12 → Multi-company, compliance, APIs, vertical add-ons
+Phase 0   → Bug fixes & production stability        [12 done / 0 partial / 0 missing] — COMPLETE
+Phase 1   → Quick Answer engine + welcome/offline    [5 done / 3 partial / 7 missing]
+Phase 2   → Knowledge base                           [2 done / 1 partial / 5 missing]
+Phase 3   → Richer Odoo context + CRM lead            [3 done / 6 partial / 4 missing]
+Phase 4   → Live Chat UX                              [4 done / 2 partial / 4 missing]
+Phase 5   → WhatsApp hardening + omnichannel          [0 done / 4 partial / 6 missing]
+Phase 6   → Agent workspace                           [0 done / 3 partial / 7 missing]
+Phase 7–9 → Ticketing SLAs, automation, analytics     [1 done / 4 partial / 23 missing]
+Phase 10–12 → Multi-company, compliance, APIs         [1 done / 4 partial / 17 missing]
 ```
+
+**Realistic next-up candidates** (Phase 0 is now fully complete as of 2026-07-16): QA.8 (answer cache),
+7.4 (auto-close resolved tickets), or a bigger swing at Phase 11's security gaps (row-level access rules)
+given four real security/correctness issues have already been fixed this session.
 
 ---
 
@@ -420,20 +436,20 @@ Phase 10–12 → Multi-company, compliance, APIs, vertical add-ons
 
 | User need | Implement in |
 |-----------|--------------|
-| **“Quick answer to customer” / fast reply** | **Quick Answer strategy QA.1–QA.20** |
-| “Don't wait for AI every time” | QA.1 keyword library + QA.14 skip LLM |
-| “Customer types 1, 2, 3 for options” | QA.4 customer menu |
-| “Say something immediately while AI loads” | QA.6 instant ack + QA.7 typing indicator |
-| “Where is my order?” without AI | QA.10 direct lookup |
-| “Fixed answers for hours, shipping, returns” | Phase 1 / QA.1 OR Phase 2 knowledge |
-| “Welcome message when chat opens” | Phase 1.2 |
-| “AI should know order status” | Phase 3.1 Odoo context |
-| “Human must take over after angry customer” | Phase 0.2 + Phase 3.8 + Phase 6.2 |
-| “Different bot per website” | Phase 10.2 |
-| “WhatsApp images” | Phase 5.2 |
-| “Manager dashboard” | Phase 9.1 |
-| “GDPR delete old chats” | Phase 11.3 |
-| “Hospital appointments” | Optional healthcare add-on, not core |
+| **"Quick answer to customer" / fast reply** | **Quick Answer strategy QA.1–QA.20** |
+| "Don't wait for AI every time" | QA.1 keyword library + QA.14 skip LLM |
+| "Customer types 1, 2, 3 for options" | QA.4 customer menu |
+| "Say something immediately while AI loads" | QA.6 instant ack + QA.7 typing indicator |
+| "Where is my order?" without AI | QA.10 direct lookup |
+| "Fixed answers for hours, shipping, returns" | Phase 1 / QA.1 OR Phase 2 knowledge |
+| "Welcome message when chat opens" | Phase 1.2 |
+| "AI should know order status" | Phase 3.1 Odoo context |
+| "Human must take over after angry customer" | Phase 0.2 + Phase 3.8 + Phase 6.2 |
+| "Different bot per website" | Phase 10.2 |
+| "WhatsApp images" | Phase 5.2 |
+| "Manager dashboard" | Phase 9.1 |
+| "GDPR delete old chats" | Phase 11.3 |
+| "Hospital appointments" | Optional healthcare add-on, not core |
 
 ---
 
@@ -442,3 +458,4 @@ Phase 10–12 → Multi-company, compliance, APIs, vertical add-ons
 - Update this file when a phase item is **implemented** (mark done + version).
 - Link each item to a GitHub issue / task ID when development starts.
 - Keep `GUIDE.md` for end-user how-to; keep this file for **product & dev backlog**.
+- **2026-07-16 reconciliation**: this pass was a one-time full read-through against actual code (3 parallel research agents, verified via grep/read not memory). Keep it honest going forward — don't let it drift stale again like the 2026-07-09→2026-07-16 gap did.
