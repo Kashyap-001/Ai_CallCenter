@@ -12,8 +12,8 @@
 
 Every item below was checked against the actual code, not assumed from this doc's prior (2026-07-09, never-updated) state. Legend: ✅ DONE · 🟡 PARTIAL · ⬜ MISSING.
 
-**Totals: 39 DONE / 30 PARTIAL / 79 MISSING of 148 tracked items (~26% / 20% / 53%), updated 2026-07-16.
-Phase 0 is now 12/12 — fully complete.**
+**Totals: 47 DONE / 28 PARTIAL / 73 MISSING of 148 tracked items (~32% / 19% / 49%), updated 2026-07-16.
+Phase 0 (12/12) and Phase 1 (15/15) are now both fully complete.**
 
 Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/pivot views anywhere in the module. **Phase 11 (Security/compliance) is 100% missing** — no row-level `ir.rule` records, no PII redaction, no encrypted secrets, no data retention. **Phase 6 (Agent workspace)** is almost entirely missing — no dashboard, no takeover action, no SLA timers. Biggest pleasant surprise: **Phase 12.3 (MCP/tool-calling)** is done and *more* capable than the roadmap envisioned — real agentic tool-calling for 6 of 7 LLM providers, not a stub.
 
@@ -60,22 +60,22 @@ Customer message
 | QA.2 | ✅ DONE — `quick_answer.py:_matches()` | **Match modes** | `exact`, `contains`, `starts_with`, `regex`, `any_word` — per answer row | Tier 1 |
 | QA.3 | ✅ DONE — `match_message()`, `order="sequence asc, id asc"` | **Priority & first-match-wins** | Higher sequence = checked first; stop at first hit | Tier 1 |
 | QA.4 | ✅ DONE — `trigger_type="menu_option"` + `find_option_match` | **Customer menu (quick options)** | Welcome message lists numbered options; reply `1` → instant answer | Tier 1 |
-| QA.5 | ⬜ MISSING — no chip/button UI in `static/src/embed/*` | **Quick reply buttons (Live Chat)** | Clickable chips mapped to predefined answers | Tier 1 |
+| QA.5 | ✅ DONE (2026-07-16) — `quick_reply_patch.js`/`.xml`, chips shown after AI/quick-answer replies | **Quick reply buttons (Live Chat)** | Clickable chips mapped to predefined answers | Tier 1 |
 | QA.6 | ✅ DONE — `instant_ack_enabled`/`_text`, `ai_engine.py:147` | **Instant ack before LLM** | Settings toggle: send short holding message immediately | Tier 2 |
 | QA.7 | ✅ DONE — `livechat_typing_enabled`, `_set_livechat_typing()` | **Typing indicator** | Show bot typing while queue + LLM run | Tier 2 |
-| QA.8 | ⬜ MISSING — no cache/TTL model or param anywhere | **Answer cache** | Hash(question+channel) → cached reply TTL | Tier 1–2 |
+| QA.8 | ✅ DONE (2026-07-16) — `ai.callcenter.answer.cache`, hash+channel+TTL, general-question-only | **Answer cache** | Hash(question+channel) → cached reply TTL | Tier 1–2 |
 | QA.9 | ✅ DONE — `_handle_knowledge_direct_answer`, pre-LLM | **Knowledge quick search** | Fuzzy match against knowledge articles before LLM | Tier 1–2 |
-| QA.10 | 🟡 PARTIAL — tool-calling exists but always routes through the LLM to decide, not a hard keyword bypass | **Direct data shortcuts (no LLM)** | Order/invoice/ticket/SKU number → instant status | Tier 1 |
+| QA.10 | ✅ DONE (2026-07-16) — narrow hard bypass for bare reference numbers, `_handle_direct_lookup` | **Direct data shortcuts (no LLM)** | Order/invoice/ticket/SKU number → instant status | Tier 1 |
 | QA.11 | ✅ DONE — `reply_max_chars` setting | **Short reply mode** | Cap max reply length | Tier 3 |
 | QA.12 | ✅ DONE — `failure_handoff_message` + `_handle_processing_failure` | **Fallback quick answer** | LLM fails/timeout → configurable default | Tier 1 |
-| QA.13 | 🟡 PARTIAL — hardcoded `timeout=30/60` per provider, not a Settings value | **LLM timeout** | Hard cap; on timeout → fallback/escalate | Tier 2 |
+| QA.13 | ✅ DONE (2026-07-16) — `ai_cc_llm_timeout` setting, wired into all 7 provider call sites | **LLM timeout** | Hard cap; on timeout → fallback/escalate | Tier 2 |
 | QA.14 | ⬜ MISSING — no category concept exists at all (only per-answer `skip_llm` bool) | **Bypass LLM for categories** | Mark categories "never call LLM if matched" | Tier 1 |
-| QA.15 | ⬜ MISSING — no `translate=True` on `quick_answer.py` fields | **Multi-language quick answers** | Translatable trigger + reply per language | All locales |
+| QA.15 | ✅ DONE (2026-07-16) — `translate=True` on `trigger_value`/`reply` | **Multi-language quick answers** | Translatable trigger + reply per language | All locales |
 | QA.16 | ⬜ MISSING — no placeholder substitution found | **Variables in replies** | `{company_name}`, `{partner_name}`, etc. | Tier 1 |
 | QA.17 | ✅ DONE — `channel_scope` field (all/livechat/whatsapp) | **Per-channel quick answer sets** | Different FAQ packs per channel | Multi-channel |
 | QA.18 | 🟡 PARTIAL — `action_taken` logged per message, no dashboard aggregating it | **Analytics: quick vs AI** | Track % answered per tier | Reporting |
 | QA.19 | ✅ DONE (adjacent) — `templates/knowledge_base_template.md` + FAQ template exist, but feed the knowledge base, not `quick_answer` directly | **Import starter FAQ pack** | Generic templates: Hours, Contact, Shipping, Returns | Onboarding |
-| QA.20 | ⬜ MISSING — no promote action anywhere | **Admin "promote to quick answer"** | One-click from conversation log | Continuous improvement |
+| QA.20 | ✅ DONE (2026-07-16) — `action_promote_to_quick_answer()`, creates an inactive draft for review | **Admin "promote to quick answer"** | One-click from conversation log | Continuous improvement |
 
 ### Suggested `ai.callcenter.quick.answer` model (draft — for reference, largely matches what's built)
 
@@ -198,19 +198,19 @@ Customer message
 |---|---|---------|-------------|------------|
 | 1.1 | ✅ DONE (=QA.1) | **Predefined message library** | `ai.callcenter.quick.answer` | All industries |
 | 1.2 | ✅ DONE — `data/ai_callcenter_chatbot.xml`, `livechat_mode` setting | **Welcome message** | Auto-send on new session start | All |
-| 1.3 | ⬜ MISSING — no business-hours-gated message found | **Offline / away message** | When no agents online or outside hours | All |
-| 1.4 | ⬜ MISSING — no auto-message on resolution | **Closing message** | On conversation resolved | All |
+| 1.3 | ✅ DONE (2026-07-16) — `resource.calendar`-based business hours, one-time offline notice on new conversations | **Offline / away message** | When no agents online or outside hours | All |
+| 1.4 | ✅ DONE (2026-07-16) — sent on `action_mark_resolved()`, toggle + text, WhatsApp 24h-window aware | **Closing message** | On conversation resolved | All |
 | 1.5 | ✅ DONE (=QA.1/2) | **Keyword → instant reply** | Skip LLM when match found | All |
 | 1.6 | ✅ DONE — `escalation_keywords` + `frustration_keywords`, `ai_engine.py:71,84` | **Keyword → escalate** | Extend escalation keywords with UI mgmt | All |
-| 1.7 | ⬜ MISSING (=QA.15) | **Multi-language messages** | Translatable predefined messages | Global businesses |
-| 1.8 | ⬜ MISSING — no `category_id` field on `quick_answer.py` at all | **Message categories** | Group FAQs: Hours, Shipping, Pricing, Returns | All |
-| 1.9 | 🟡 PARTIAL — `reply` is plain `Text`, not `Html`; URLs likely auto-linkify in chat rendering | **Rich text / links in replies** | Support URLs, phone numbers, formatting | All |
-| 1.10 | ⬜ MISSING (=QA.5) | **Quick reply buttons** | Suggested replies in Live Chat | All |
+| 1.7 | ✅ DONE (2026-07-16) — `translate=True` on trigger/reply, matched with the resolved customer language context | **Multi-language messages** | Translatable predefined messages | Global businesses |
+| 1.8 | ✅ DONE (2026-07-16) — new `ai.callcenter.quick.answer.category` model + `category_id` field | **Message categories** | Group FAQs: Hours, Shipping, Pricing, Returns | All |
+| 1.9 | ✅ DONE (2026-07-16) — `reply` is now `Html`, admin gets rich-text editor; customer still gets plain text (existing `html2plaintext` pipeline) | **Rich text / links in replies** | Support URLs, phone numbers, formatting | All |
+| 1.10 | ✅ DONE (2026-07-16) — new `ai_cc_quick_replies` field + OWL patch renders clickable chips after a reply, posts `trigger_value` on click | **Quick reply buttons** | Suggested replies in Live Chat | All |
 | 1.11 | ✅ DONE (=QA.6) | **Instant ack while AI thinks** | Holding message in <2s | All |
-| 1.12 | ⬜ MISSING (=QA.8) | **Answer cache** | Cache frequent Q&A | All |
-| 1.13 | 🟡 PARTIAL (=QA.10) | **Direct lookup replies** | Order/ticket/product number → instant status | All |
-| 1.14 | 🟡 PARTIAL — fallback message done, timeout hardcoded not configurable | **LLM timeout + fallback message** | Never leave customer waiting in silence | All |
-| 1.15 | ⬜ MISSING (=QA.20) | **Promote AI reply to quick answer** | One-click from conversation log | Admins |
+| 1.12 | ✅ DONE (2026-07-16) — new `ai.callcenter.answer.cache` model, only caches `intent=general_question`+`action=none` replies (never customer-specific data) | **Answer cache** | Cache frequent Q&A | All |
+| 1.13 | ✅ DONE (2026-07-16) — narrow hard bypass: only fires when the ENTIRE message is a bare reference number, real sentences still go through the LLM | **Direct lookup replies** | Order/ticket/product number → instant status | All |
+| 1.14 | ✅ DONE (2026-07-16) — new `ai_cc_llm_timeout` setting, wired into all 7 provider call sites | **LLM timeout + fallback message** | Never leave customer waiting in silence | All |
+| 1.15 | ✅ DONE (2026-07-16) — `action_promote_to_quick_answer()` button on the message log, creates an inactive draft for review | **Promote AI reply to quick answer** | One-click from conversation log | Admins |
 
 ---
 
@@ -416,7 +416,7 @@ Keep the **core module generic**. Ship vertical packs as optional add-ons:
 
 ```
 Phase 0   → Bug fixes & production stability        [12 done / 0 partial / 0 missing] — COMPLETE
-Phase 1   → Quick Answer engine + welcome/offline    [5 done / 3 partial / 7 missing]
+Phase 1   → Quick Answer engine + welcome/offline    [15 done / 0 partial / 0 missing] — COMPLETE
 Phase 2   → Knowledge base                           [2 done / 1 partial / 5 missing]
 Phase 3   → Richer Odoo context + CRM lead            [3 done / 6 partial / 4 missing]
 Phase 4   → Live Chat UX                              [4 done / 2 partial / 4 missing]
