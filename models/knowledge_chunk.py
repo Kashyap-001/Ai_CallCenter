@@ -85,6 +85,29 @@ class AICallcenterKnowledgeChunk(models.Model):
              "can be detected and the vector regenerated.",
     )
 
+    def init(self):
+        """Add a native Postgres full-text-search column — no vector DB, no new dependency.
+
+        ``fts`` is a STORED generated column (Postgres maintains it automatically on
+        insert/update, no trigger needed) combining name/content/question/answer, plus a
+        GIN index for fast ``@@`` lookups. Not declared as an Odoo field — only accessed
+        via raw SQL in ``_fts_scores`` below.
+        """
+        super().init()
+        self.env.cr.execute("""
+            ALTER TABLE ai_callcenter_knowledge_chunk
+            ADD COLUMN IF NOT EXISTS fts tsvector GENERATED ALWAYS AS (
+                to_tsvector('english',
+                    coalesce(name, '') || ' ' || coalesce(content, '') || ' ' ||
+                    coalesce(question_text, '') || ' ' || coalesce(answer_text, '')
+                )
+            ) STORED
+        """)
+        self.env.cr.execute("""
+            CREATE INDEX IF NOT EXISTS ai_callcenter_knowledge_chunk_fts_idx
+            ON ai_callcenter_knowledge_chunk USING GIN (fts)
+        """)
+
     @api.model
     def _get_embedding_config(self):
         icp = self.env["ir.config_parameter"].sudo()
@@ -574,12 +597,42 @@ class AICallcenterKnowledgeChunk(models.Model):
         return best_chunk, best_score
 
     @api.model
+    def _fts_scores(self, query, company_id=None, limit=500):
+        """Return {chunk_id: ts_rank} via Postgres native full-text search.
+
+        Catches paraphrases the ilike/token scorer misses (e.g. "how much to deliver"
+        matching a chunk about "shipping cost") — no vector DB, no external API call,
+        just the ``fts`` generated column set up in ``init()`` above.
+        """
+        query = (query or "").strip()
+        if not query:
+            return {}
+        sql = """
+            SELECT c.id, ts_rank(c.fts, plainto_tsquery('english', %(query)s)) AS rank
+            FROM ai_callcenter_knowledge_chunk c
+            JOIN ai_callcenter_knowledge_document d ON d.id = c.document_id
+            WHERE d.active = true
+              AND d.state = 'ready'
+              AND c.chunk_type IN ('text', 'qa')
+              AND c.fts @@ plainto_tsquery('english', %(query)s)
+        """
+        params = {"query": query, "limit": limit}
+        if company_id:
+            sql += " AND (d.company_id IS NULL OR d.company_id = %(company_id)s)"
+            params["company_id"] = company_id
+        sql += " ORDER BY rank DESC LIMIT %(limit)s"
+        self.env.cr.execute(sql, params)
+        return {row[0]: row[1] for row in self.env.cr.fetchall()}
+
+    @api.model
     def search_relevant(self, query, limit=8, company_id=None):
         """Return the best-matching knowledge sections for a customer question.
 
-        Hybrid: keyword score (always available) plus a semantic-similarity score
-        (only when an embedding provider is configured) — a chunk sharing no literal
-        words with the query can still surface via semantic similarity alone.
+        Combines three free signals, each additive, none requiring a vector DB or a
+        separate API key: keyword/ilike score, Postgres full-text ``ts_rank``, and (only
+        when an embedding provider is separately configured, off by default) semantic
+        cosine similarity. A chunk sharing no literal words with the query can still
+        surface via full-text search or semantic similarity alone.
         """
         tokens = self._tokenize_query(query)
 
@@ -591,7 +644,7 @@ class AICallcenterKnowledgeChunk(models.Model):
         if company_id:
             domain.append(("document_id.company_id", "in", [company_id, False]))
 
-        # chunk_id -> [keyword_score, semantic_similarity, chunk]
+        # chunk_id -> [keyword_score, semantic_similarity, fts_rank, chunk]
         scored = {}
 
         if tokens:
@@ -618,7 +671,17 @@ class AICallcenterKnowledgeChunk(models.Model):
                     content_lower = (chunk.content or "").lower()
                     kw_score = sum(content_lower.count(token) for token in tokens)
                 if kw_score:
-                    scored[chunk.id] = [kw_score, 0.0, chunk]
+                    scored[chunk.id] = [kw_score, 0.0, 0.0, chunk]
+
+        fts_scores = self._fts_scores(query, company_id=company_id)
+        if fts_scores:
+            missing_ids = [cid for cid in fts_scores if cid not in scored]
+            chunks_by_id = {c.id: c for c in self.browse(missing_ids).exists()} if missing_ids else {}
+            for chunk_id, rank in fts_scores.items():
+                if chunk_id in scored:
+                    scored[chunk_id][2] = rank
+                elif chunk_id in chunks_by_id:
+                    scored[chunk_id] = [0, 0.0, rank, chunks_by_id[chunk_id]]
 
         query_embedding = self._generate_embedding(query)
         if query_embedding:
@@ -634,16 +697,16 @@ class AICallcenterKnowledgeChunk(models.Model):
                 if chunk.id in scored:
                     scored[chunk.id][1] = similarity
                 else:
-                    scored[chunk.id] = [0, similarity, chunk]
+                    scored[chunk.id] = [0, similarity, 0.0, chunk]
 
         if not scored:
             return self.browse()
 
         ranked = sorted(
             scored.values(),
-            key=lambda row: (-(row[0] + row[1] * 100), row[2].id),
+            key=lambda row: (-(row[0] + row[1] * 100 + row[2] * 60), row[3].id),
         )
-        return self.browse([row[2].id for row in ranked[:limit]])
+        return self.browse([row[3].id for row in ranked[:limit]])
 
 
 apply_method_logging(AICallcenterKnowledgeChunk)
