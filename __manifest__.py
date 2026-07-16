@@ -48,6 +48,7 @@ the Odoo server.
     "license": "LGPL-3",
     "depends": [
         "base",
+        "base_setup",
         "mail",
         "im_livechat",
         "crm",
