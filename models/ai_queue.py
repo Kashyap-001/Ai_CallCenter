@@ -76,6 +76,9 @@ class AICallcenterQueue(models.Model):
         Commits right after the claim so the row lock is released immediately, before
         the (potentially slow) LLM calls in the processing loop below.
         """
+        # Raw SQL bypasses the ORM's write cache - flush first so a job just created
+        # via the ORM moments earlier in this same transaction is visible here.
+        self.env.flush_all()
         self.env.cr.execute(
             """
             SELECT id FROM ai_callcenter_queue

@@ -609,20 +609,32 @@ class AICallcenterKnowledgeChunk(models.Model):
         Catches paraphrases the ilike/token scorer misses (e.g. "how much to deliver"
         matching a chunk about "shipping cost") — no vector DB, no external API call,
         just the ``fts`` generated column set up in ``init()`` above.
+
+        Builds the tsquery from this module's own ``_tokenize_query`` (OR-joined), not
+        ``plainto_tsquery`` on the raw sentence: ``plainto_tsquery`` ANDs every non-stopword
+        term together using *Postgres's* generic English stopword list, not this module's own
+        (e.g. "put" isn't a Postgres stopword but is one of ours) — a real customer sentence
+        like "what do I put my boxes in" became the query 'put' & 'box', which never matches
+        content that only mentions "box", not "put". Reusing our own tokenizer keeps this
+        consistent with every other scorer in this file and avoids that AND-of-everything trap.
         """
-        query = (query or "").strip()
-        if not query:
+        tokens = self._tokenize_query(query)
+        if not tokens:
             return {}
+        # Raw SQL bypasses the ORM's write cache - a chunk created/updated moments earlier
+        # in this same transaction wouldn't be visible here without an explicit flush first.
+        self.env.flush_all()
+        tsquery = " | ".join(tokens[:12])
         sql = """
-            SELECT c.id, ts_rank(c.fts, plainto_tsquery('english', %(query)s)) AS rank
+            SELECT c.id, ts_rank(c.fts, to_tsquery('english', %(query)s)) AS rank
             FROM ai_callcenter_knowledge_chunk c
             JOIN ai_callcenter_knowledge_document d ON d.id = c.document_id
             WHERE d.active = true
               AND d.state = 'ready'
               AND c.chunk_type IN ('text', 'qa')
-              AND c.fts @@ plainto_tsquery('english', %(query)s)
+              AND c.fts @@ to_tsquery('english', %(query)s)
         """
-        params = {"query": query, "limit": limit}
+        params = {"query": tsquery, "limit": limit}
         if company_id:
             sql += " AND (d.company_id IS NULL OR d.company_id = %(company_id)s)"
             params["company_id"] = company_id
