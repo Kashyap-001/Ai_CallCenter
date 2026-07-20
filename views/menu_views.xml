@@ -8,6 +8,10 @@
               action="action_ai_conversation" sequence="10"
               groups="pways_ai_callcenter.group_ai_callcenter_user"/>
 
+    <menuitem id="menu_ai_conversation_escalated_queue" name="Escalated Queue" parent="menu_ai_callcenter_root"
+              action="action_ai_conversation_escalated_queue" sequence="11"
+              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+
     <menuitem id="menu_failure_logs" name="Failure Logs" parent="menu_ai_callcenter_root"
               action="action_failure_log" sequence="18" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_ai_queue" name="Message Queue" parent="menu_ai_callcenter_root"

@@ -13,6 +13,9 @@
                 <field name="message_count"/>
                 <field name="whatsapp_window_hours_left" optional="show"
                        invisible="channel_type != 'whatsapp'"/>
+                <field name="user_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="escalated_hours_ago" string="Waiting (h)" optional="show"
+                       invisible="state != 'escalated'"/>
                 <field name="state"/>
             </list>
         </field>
@@ -30,6 +33,9 @@
                     <button name="action_escalate" string="Escalate to Human" type="object"
                             invisible="state == 'escalated'"
                             help="Hand off to a human agent and notify the customer on chat or WhatsApp."/>
+                    <button name="action_take_over" string="Take Over" type="object" class="btn-primary"
+                            invisible="state == 'resolved'"
+                            help="Escalate (pausing the AI) and assign this conversation to yourself."/>
                     <button name="action_mark_verified_solution" string="Mark Verified Solution" type="object"
                             invisible="verified_solution"
                             help="Learn this exchange into the AI knowledge base as a good example."/>
@@ -44,6 +50,9 @@
                             <field name="partner_id"/>
                             <field name="channel_id"/>
                             <field name="channel_type"/>
+                            <field name="user_id"/>
+                            <field name="escalated_hours_ago" string="Escalated (h ago)"
+                                   invisible="state != 'escalated'"/>
                             <field name="whatsapp_window_hours_left"
                                    invisible="channel_type != 'whatsapp'"/>
                         </group>
@@ -85,6 +94,9 @@
                         <page string="Summary">
                             <field name="summary"/>
                         </page>
+                        <page string="Internal Notes">
+                            <field name="internal_notes" placeholder="Agent-only notes, never sent to the customer..."/>
+                        </page>
                     </notebook>
                 </sheet>
             </form>
@@ -102,10 +114,14 @@
                 <filter string="AI Handling" name="filter_active" domain="[('state','=','active')]"/>
                 <filter string="Resolved" name="filter_resolved" domain="[('state','=','resolved')]"/>
                 <filter string="Verified" name="filter_verified" domain="[('verified_solution','=',True)]"/>
+                <filter string="My Conversations" name="filter_my" domain="[('user_id','=',uid)]"/>
+                <filter string="Unassigned Escalations" name="filter_unassigned_escalated"
+                        domain="[('state','=','escalated'), ('user_id','=',False)]"/>
                 <group>
                     <filter string="Channel" name="group_channel" context="{'group_by':'channel_type'}"/>
                     <filter string="Status" name="group_state" context="{'group_by':'state'}"/>
                     <filter string="Sentiment" name="group_sentiment" context="{'group_by':'sentiment'}"/>
+                    <filter string="Agent" name="group_agent" context="{'group_by':'user_id'}"/>
                 </group>
             </search>
         </field>
@@ -118,5 +134,42 @@
         <field name="search_view_id" ref="view_ai_conversation_search"/>
         <field name="context">{'search_default_filter_active': 1}</field>
         <field name="help">Conversations handled by the AI agent will appear here.</field>
+    </record>
+
+    <record id="view_ai_conversation_kanban_escalated" model="ir.ui.view">
+        <field name="name">ai.callcenter.conversation.kanban.escalated</field>
+        <field name="model">ai.callcenter.conversation</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="user_id" class="o_kanban_small_column">
+                <field name="partner_id"/>
+                <field name="channel_type"/>
+                <field name="escalated_hours_ago"/>
+                <field name="user_id"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="oe_kanban_global_click p-2">
+                            <strong><field name="partner_id"/></strong>
+                            <div class="text-muted">
+                                <field name="channel_type"/> ·
+                                <field name="escalated_hours_ago" widget="float" digits="[0,1]"/>h waiting
+                            </div>
+                            <button name="action_take_over" type="object" string="Take Over"
+                                    class="btn btn-sm btn-primary mt-1"
+                                    invisible="user_id"/>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="action_ai_conversation_escalated_queue" model="ir.actions.act_window">
+        <field name="name">Escalated Queue</field>
+        <field name="res_model">ai.callcenter.conversation</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('state', '=', 'escalated')]</field>
+        <field name="context">{}</field>
+        <field name="search_view_id" ref="view_ai_conversation_search"/>
+        <field name="help">Conversations waiting for a human agent will appear here.</field>
     </record>
 </odoo>

@@ -73,6 +73,72 @@ class AICallcenterSupportTicket(models.Model):
         help="Marked by a human agent as a resolution worth learning from. "
              "Adds the exchange to the AI's knowledge base.",
     )
+    partner_sale_order_count = fields.Integer(compute="_compute_partner_stat_counts")
+    partner_invoice_count = fields.Integer(compute="_compute_partner_stat_counts")
+    partner_open_ticket_count = fields.Integer(compute="_compute_partner_stat_counts")
+
+    @api.depends("partner_id")
+    def _compute_partner_stat_counts(self):
+        has_sale = "sale.order" in self.env
+        has_invoice = "account.move" in self.env
+        for ticket in self:
+            partner = ticket.partner_id
+            ticket.partner_sale_order_count = (
+                self.env["sale.order"].search_count([("partner_id", "=", partner.id)])
+                if partner and has_sale else 0
+            )
+            ticket.partner_invoice_count = (
+                self.env["account.move"].search_count([
+                    ("partner_id", "=", partner.id),
+                    ("move_type", "in", ["out_invoice", "out_refund"]),
+                ])
+                if partner and has_invoice else 0
+            )
+            ticket.partner_open_ticket_count = (
+                self.search_count([
+                    ("partner_id", "=", partner.id),
+                    ("id", "!=", ticket._origin.id),
+                    ("stage_id.is_close", "=", False),
+                ])
+                if partner else 0
+            )
+
+    def action_view_partner_sale_orders(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Sales Orders",
+            "res_model": "sale.order",
+            "view_mode": "list,form",
+            "domain": [("partner_id", "=", self.partner_id.id)],
+        }
+
+    def action_view_partner_invoices(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Invoices",
+            "res_model": "account.move",
+            "view_mode": "list,form",
+            "domain": [
+                ("partner_id", "=", self.partner_id.id),
+                ("move_type", "in", ["out_invoice", "out_refund"]),
+            ],
+        }
+
+    def action_view_partner_open_tickets(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Open Tickets",
+            "res_model": "ai.callcenter.support.ticket",
+            "view_mode": "list,form",
+            "domain": [
+                ("partner_id", "=", self.partner_id.id),
+                ("id", "!=", self.id),
+                ("stage_id.is_close", "=", False),
+            ],
+        }
 
     @api.model
     def _default_stage_id(self):

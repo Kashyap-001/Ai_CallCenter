@@ -61,6 +61,45 @@ class AICallcenterConversation(models.Model):
         help="Post-chat satisfaction rating (0-5) submitted via Live Chat's native rating "
              "widget, logged here for AI-vs-human performance comparison.",
     )
+    internal_notes = fields.Text(
+        string="Internal Notes",
+        help="Agent-only notes about this conversation. Never sent to the customer.",
+    )
+    user_id = fields.Many2one(
+        "res.users", string="Assigned Agent",
+        help="Human agent currently handling this conversation.",
+    )
+    escalated_at = fields.Datetime(
+        readonly=True,
+        help="When this conversation first became escalated. Cleared if it returns to "
+             "AI Handling/Resolved, so a later re-escalation gets a fresh SLA timer.",
+    )
+    escalated_hours_ago = fields.Float(
+        string="Escalated (h ago)",
+        compute="_compute_escalated_hours_ago",
+        help="Hours since this conversation was escalated — the SLA clock for the agent queue.",
+    )
+
+    @api.depends("escalated_at")
+    def _compute_escalated_hours_ago(self):
+        now = fields.Datetime.now()
+        for rec in self:
+            rec.escalated_hours_ago = (
+                (now - rec.escalated_at).total_seconds() / 3600.0 if rec.escalated_at else 0.0
+            )
+
+    def write(self, vals):
+        if vals.get("state") == "escalated":
+            newly_escalated = self.filtered(lambda r: r.state != "escalated")
+            if newly_escalated:
+                super(AICallcenterConversation, newly_escalated).write(
+                    dict(vals, escalated_at=fields.Datetime.now())
+                )
+                remaining = self - newly_escalated
+                return super(AICallcenterConversation, remaining).write(vals) if remaining else True
+        elif "state" in vals and vals["state"] != "escalated" and "escalated_at" not in vals:
+            vals = dict(vals, escalated_at=False)
+        return super().write(vals)
     last_customer_message_at = fields.Datetime(
         string="Last Customer Message At",
         help="Timestamp of the last inbound message from the customer. Used "
@@ -202,6 +241,13 @@ class AICallcenterConversation(models.Model):
         summary = engine._generate_handoff_summary(self, config)
         if summary:
             self.handoff_summary = summary
+
+    def action_take_over(self):
+        """6.2 — one-click: escalate (pausing the AI) + assign this conversation to me."""
+        self.ensure_one()
+        if self.state != "escalated":
+            self.action_escalate()
+        self.user_id = self.env.user
 
     def action_escalate(self, customer_message=None, forward_operator=True, failure_escalation=False):
         default_message = (

@@ -4,19 +4,20 @@
 **Not** tied to insurance, banking, or any single vertical.
 
 **Current module version:** 19.0.2.2.0  
-**Last updated:** 2026-07-20 (Phase 5 batch — see below)
+**Last updated:** 2026-07-20 (Phase 6 batch — see below)
 
 ---
 
-## Reconciliation status (2026-07-16, Phase 2+3+4+5 items updated 2026-07-20)
+## Reconciliation status (2026-07-16, Phase 2+3+4+5+6 items updated 2026-07-20)
 
 Every item below was checked against the actual code, not assumed from this doc's prior (2026-07-09, never-updated) state. Legend: ✅ DONE · 🟡 PARTIAL · ⬜ MISSING.
 
-**Totals: 68 DONE / 16 PARTIAL / 64 MISSING of 148 tracked items, updated 2026-07-20.
+**Totals: 73 DONE / 15 PARTIAL / 60 MISSING of 148 tracked items, updated 2026-07-20.
 Phase 0 (12/12), Phase 1 (15/15), Phase 2 (6/8, 2 missing by deliberate design), Phase 3 (12/13, only 3.6
-deferred), Phase 4 (9/10, only 4.7 deferred), and Phase 5 (3/10 contained items done — 5.1/5.3/5.5; the
-other 7 are each a brand-new channel/subsystem, deliberately scoped out this pass) are now resolved to
-the extent this session covered.**
+deferred), Phase 4 (9/10, only 4.7 deferred), Phase 5 (3/10 contained items — the other 7 are each a
+brand-new channel/subsystem), and Phase 6 (5/10 contained items — 6.1/6.2/6.3/6.7/6.9; the other 5 are
+either speculative, need real-time/frontend work, or already adequately covered) are now resolved to the
+extent this session covered.**
 
 Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/pivot views anywhere in the module. **Phase 11 (Security/compliance) is 100% missing** — no row-level `ir.rule` records, no PII redaction, no encrypted secrets, no data retention. **Phase 6 (Agent workspace)** is almost entirely missing — no dashboard, no takeover action, no SLA timers. Biggest pleasant surprise: **Phase 12.3 (MCP/tool-calling)** is done and *more* capable than the roadmap envisioned — real agentic tool-calling for 6 of 7 LLM providers, not a stub.
 
@@ -290,16 +291,16 @@ Customer message
 
 | # | Status | Feature | Description | Applies to |
 |---|---|---------|-------------|------------|
-| 6.1 | ⬜ MISSING — no dashboard beyond basic kanban, no SLA timers | **Agent dashboard** | Open conversations, escalated queue, SLA timers | All |
-| 6.2 | ⬜ MISSING — no one-click escalate+assign+pause action | **Take over conversation** | Escalate + assign to me + pause AI | All |
-| 6.3 | 🟡 PARTIAL — `mail.thread` chatter gives free-form notes, no dedicated agent-only field | **Internal notes** | Agent-only notes, not sent to customer | All |
-| 6.4 | ⬜ MISSING | **Suggested replies** | AI suggests 3 replies; agent picks/edits | All |
-| 6.5 | 🟡 PARTIAL — `team_id`/`stage_id` are plain editable fields, manual reassign works, no dedicated transfer wizard | **Transfer to team / agent** | Reassign escalated chat | All |
-| 6.6 | ⬜ MISSING | **Concurrent chat limits** | Max open chats per agent | Contact centers |
-| 6.7 | ⬜ MISSING | **Agent availability status** | Online / busy / away | All |
-| 6.8 | ⬜ MISSING | **Collision detection** | Warn if two agents reply same conversation | All |
-| 6.9 | ⬜ MISSING — no smart buttons to partner's SOs/invoices on ticket form | **Full Odoo chatter sidebar** | Partner SOs, tickets, invoices visible | All |
-| 6.10 | 🟡 PARTIAL — responsive by default (standard Odoo web views), nothing custom built | **Mobile-friendly agent view** | Responsive form for operators | Field teams |
+| 6.1 | ✅ DONE (2026-07-20) — new `escalated_at`/`escalated_hours_ago` SLA-timer fields (stamped on first escalation via a `write()` override, cleared on return to active so re-escalation gets a fresh clock, never reset by redundant re-escalate calls) + a kanban "Escalated Queue" dashboard grouped by agent | **Agent dashboard** | Open conversations, escalated queue, SLA timers | All |
+| 6.2 | ✅ DONE (2026-07-20) — new `action_take_over()`: escalates (if not already) + assigns `user_id` to the current user in one click. AI pausing was already inherent to `state == 'escalated'`, no extra code needed there | **Take over conversation** | Escalate + assign to me + pause AI | All |
+| 6.3 | ✅ DONE (2026-07-20) — new `internal_notes` Text field. Full `mail.thread` chatter was attempted but reverted: `ai.callcenter.conversation` already has its own `message_ids` (the AI log, `ai.callcenter.message`) which silently shadows `mail.thread`'s own `message_ids` with no load error — confirmed via `odoo-bin shell` field inspection before it could break the `<chatter/>` widget. A plain field is what was actually needed anyway | **Internal notes** | Agent-only notes, not sent to customer | All |
+| 6.4 | ⬜ MISSING (deferred 2026-07-20) — user chose the 4 contained items only for this pass | **Suggested replies** | AI suggests 3 replies; agent picks/edits | All |
+| 6.5 | 🟡 PARTIAL (deferred 2026-07-20) — unchanged; plain field editing already works, a dedicated wizard adds little over what's there | **Transfer to team / agent** | Reassign escalated chat | All |
+| 6.6 | ⬜ MISSING (deferred 2026-07-20) — no stated urgent need, speculative without a concrete capacity-planning ask | **Concurrent chat limits** | Max open chats per agent | Contact centers |
+| 6.7 | ✅ DONE — verified 2026-07-20: `res.users.im_status`/`manual_im_status` (online/away/busy/offline) already exists natively in Odoo core (used throughout Discuss). Zero new backend code needed — just swapped `support.team.member_ids`'s widget from `many2many_tags` to `many2many_avatar_user` so the existing presence dots are actually visible where this module's admins look | **Agent availability status** | Online / busy / away | All |
+| 6.8 | ⬜ MISSING (deferred 2026-07-20) — needs real-time bus/frontend work, can't verify without a browser | **Collision detection** | Warn if two agents reply same conversation | All |
+| 6.9 | ✅ DONE (2026-07-20) — new smart buttons on the ticket form (Sales Orders / Invoices / Other Open Tickets for the same partner), standard `oe_stat_button` pattern, no new frontend JS | **Full Odoo chatter sidebar** | Partner SOs, tickets, invoices visible | All |
+| 6.10 | 🟡 PARTIAL (unchanged) — responsive by default (standard Odoo web views), nothing custom built. Not revisited this pass | **Mobile-friendly agent view** | Responsive form for operators | Field teams |
 
 ---
 
