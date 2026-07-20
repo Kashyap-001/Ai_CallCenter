@@ -12,6 +12,7 @@ class AICallcenterFailureLog(models.Model):
         [
             ("llm_failure", "LLM / AI Failure"),
             ("budget_exceeded", "Daily Budget Exceeded"),
+            ("outside_business_hours", "Outside Business Hours"),
             ("queue_failure", "Queue Processing Failure"),
             ("whatsapp_delivery", "WhatsApp Delivery Failure"),
             ("configuration", "Configuration Error"),

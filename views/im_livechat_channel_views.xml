@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="im_livechat_channel_view_form_ai_cc" model="ir.ui.view">
+        <field name="name">im_livechat.channel.form.ai.cc</field>
+        <field name="model">im_livechat.channel</field>
+        <field name="inherit_id" ref="im_livechat.im_livechat_channel_view_form"/>
+        <field name="arch" type="xml">
+            <div class="oe_title" position="after">
+                <div class="row mt8">
+                    <label for="ai_cc_enabled" class="col-lg-3 o_light_label"/>
+                    <field name="ai_cc_enabled" class="col-lg-9"/>
+                </div>
+            </div>
+        </field>
+    </record>
+</odoo>

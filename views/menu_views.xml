@@ -38,6 +38,9 @@
               action="action_llm_provider" sequence="7" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_quick_answers" name="Quick Answers" parent="menu_ai_callcenter_config"
               action="action_quick_answer" sequence="9" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+    <menuitem id="menu_sync_canned_responses" name="Sync Canned Responses" parent="menu_ai_callcenter_config"
+              action="action_sync_canned_responses" sequence="9"
+              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_knowledge_documents" name="Knowledge Documents" parent="menu_ai_callcenter_config"
               action="action_knowledge_document" sequence="8"
               groups="pways_ai_callcenter.group_ai_callcenter_manager"/>

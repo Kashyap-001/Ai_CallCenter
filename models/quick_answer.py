@@ -65,6 +65,48 @@ class AICallcenterQuickAnswer(models.Model):
     company_id = fields.Many2one(
         "res.company", default=lambda self: self.env.company,
     )
+    canned_response_id = fields.Many2one(
+        "mail.canned.response", string="Source Canned Response", readonly=True, copy=False,
+        help="Set when this quick answer was imported from a Discuss canned response — "
+             "re-running the sync updates this record instead of duplicating it.",
+    )
+
+    @api.model
+    def action_sync_canned_responses(self):
+        """4.9 Canned response sync — bridge Odoo's native Discuss canned responses
+        (mail.canned.response) into quick answers, so agents' existing shortcuts become
+        usable by the AI without re-entry. Idempotent: re-running updates already-imported
+        records instead of duplicating them."""
+        canned_responses = self.env["mail.canned.response"].search([])
+        existing = self.search([("canned_response_id", "in", canned_responses.ids)])
+        existing_by_source = {qa.canned_response_id.id: qa for qa in existing}
+        created = 0
+        updated = 0
+        for canned in canned_responses:
+            vals = {
+                "name": f"Canned: {canned.source}",
+                "trigger_type": "exact",
+                "trigger_value": canned.source,
+                "reply": canned.substitution,
+                "canned_response_id": canned.id,
+            }
+            match = existing_by_source.get(canned.id)
+            if match:
+                match.write(vals)
+                updated += 1
+            else:
+                self.create(vals)
+                created += 1
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": "Canned Responses Synced",
+                "message": f"{created} created, {updated} updated from Discuss canned responses.",
+                "type": "success",
+                "sticky": False,
+            },
+        }
 
     def _normalize_message(self, message):
         return re.sub(r"\s+", " ", (message or "").strip().lower())

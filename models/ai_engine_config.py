@@ -78,9 +78,14 @@ class AICallcenterEngine(models.AbstractModel):
                 author_id=author.id if author else False,
             )
 
-    def _resolve_company_language(self, company=None):
+    def _resolve_company_language(self, company=None, partner=None):
         company = company or self.env.company
-        lang_code = company.partner_id.lang or self.env.user.lang or "en_US"
+        lang_code = (
+            (partner and partner.lang)
+            or company.partner_id.lang
+            or self.env.user.lang
+            or "en_US"
+        )
         lang_name = lang_code
         try:
             lang_data = self.env["res.lang"]._get_data(code=lang_code)
@@ -110,9 +115,9 @@ class AICallcenterEngine(models.AbstractModel):
             "Do not reply in any other language unless the customer explicitly requests a switch."
         )
 
-    def _get_config(self, company=None):
+    def _get_config(self, company=None, partner=None):
         company = company or self.env.company
-        lang_code, lang_name = self._resolve_company_language(company)
+        lang_code, lang_name = self._resolve_company_language(company, partner=partner)
         icp = self.env["ir.config_parameter"].sudo()
         config = {
             "enabled": icp.get_param("pways_ai_callcenter.enabled", "False") in ("True", "1", True),
@@ -211,6 +216,9 @@ class AICallcenterEngine(models.AbstractModel):
                 icp.get_param("pways_ai_callcenter.answer_cache_ttl_hours", 24) or 24
             ),
             "business_calendar": self._get_business_calendar(icp),
+            "business_hours_ai_disabled": icp.get_param(
+                "pways_ai_callcenter.business_hours_ai_disabled", "False"
+            ) in ("True", "1", True),
             "offline_message": icp.get_param(
                 "pways_ai_callcenter.offline_message",
                 "Our team is currently offline, but I'm still here and happy to help!",

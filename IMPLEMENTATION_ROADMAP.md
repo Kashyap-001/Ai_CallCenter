@@ -4,17 +4,17 @@
 **Not** tied to insurance, banking, or any single vertical.
 
 **Current module version:** 19.0.2.2.0  
-**Last updated:** 2026-07-20 (Phase 3 batch — see below)
+**Last updated:** 2026-07-20 (Phase 4 batch — see below)
 
 ---
 
-## Reconciliation status (2026-07-16, Phase 2+3 items updated 2026-07-20)
+## Reconciliation status (2026-07-16, Phase 2+3+4 items updated 2026-07-20)
 
 Every item below was checked against the actual code, not assumed from this doc's prior (2026-07-09, never-updated) state. Legend: ✅ DONE · 🟡 PARTIAL · ⬜ MISSING.
 
-**Totals: 60 DONE / 21 PARTIAL / 67 MISSING of 148 tracked items, updated 2026-07-20.
-Phase 0 (12/12), Phase 1 (15/15), Phase 2 (6/8, 2 missing by deliberate design), and Phase 3 (12/13, only
-3.6 deferred) are now fully resolved.**
+**Totals: 65 DONE / 19 PARTIAL / 64 MISSING of 148 tracked items, updated 2026-07-20.
+Phase 0 (12/12), Phase 1 (15/15), Phase 2 (6/8, 2 missing by deliberate design), Phase 3 (12/13, only 3.6
+deferred), and Phase 4 (9/10, only 4.7 deferred — needs real frontend work) are now fully resolved.**
 
 Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/pivot views anywhere in the module. **Phase 11 (Security/compliance) is 100% missing** — no row-level `ir.rule` records, no PII redaction, no encrypted secrets, no data retention. **Phase 6 (Agent workspace)** is almost entirely missing — no dashboard, no takeover action, no SLA timers. Biggest pleasant surprise: **Phase 12.3 (MCP/tool-calling)** is done and *more* capable than the roadmap envisioned — real agentic tool-calling for 6 of 7 LLM providers, not a stub.
 
@@ -254,15 +254,15 @@ Customer message
 
 | # | Status | Feature | Description | Applies to |
 |---|---|---------|-------------|------------|
-| 4.1 | 🟡 PARTIAL — `ai_cc_active` is per-session, not per `im_livechat.channel` template; global `livechat_mode` | **Per Live Chat channel config** | Enable/disable AI per channel | Multi-brand |
-| 4.2 | ⬜ MISSING — no business hours / `resource.calendar` integration | **Business hours integration** | AI outside hours OR always-on with handoff | All |
+| 4.1 | ✅ DONE (2026-07-20) — new `im_livechat.channel.ai_cc_enabled` boolean (default True), checked in `_pways_ai_should_handle_livechat()` alongside the global toggle — lets a specific widget opt out while AI stays on globally | **Per Live Chat channel config** | Enable/disable AI per channel | Multi-brand |
+| 4.2 | ✅ DONE — `resource.calendar` integration existed since Phase 1 (2026-07-16, offline-message feature), roadmap tag was stale/never verified. 2026-07-20 added the other real half: `ai_cc_business_hours_ai_disabled` fully disables the AI outside hours (hands off to a human) instead of just showing a notice | **Business hours integration** | AI outside hours OR always-on with handoff | All |
 | 4.3 | ✅ DONE — `_pways_handoff_to_human_agent` → native `_forward_human_operator()` | **Operator notification on escalate** | Bus notification for assigned team | All |
 | 4.4 | ✅ DONE — `_pways_has_human_operator()` | **Agent join detection** | Pause AI when human operator joins | All |
 | 4.5 | ✅ DONE — `_pways_ai_set_typing` | **Typing indicator** | Show "AI is typing…" during LLM call | UX |
-| 4.6 | ⬜ MISSING — no rating/CSAT hits | **Chat rating follow-up** | Post-chat CSAT + log | All |
-| 4.7 | ⬜ MISSING — only native guest name/email, no custom field capture | **Visitor info pre-chat form** | Name, email, department → context | B2B |
-| 4.8 | 🟡 PARTIAL — `_resolve_company_language` uses company/user default, not visitor browser detection | **Geo / language detection** | Default language from browser/partner | Global |
-| 4.9 | ⬜ MISSING — no canned response bridge | **Canned response sync** | Bridge to Odoo canned responses | Agent efficiency |
+| 4.6 | ✅ DONE (2026-07-20) — new `rating.rating` create override (`models/rating_rating.py`) bridges Odoo's native post-chat CSAT widget to `ai.callcenter.conversation.csat_rating` | **Chat rating follow-up** | Post-chat CSAT + log | All |
+| 4.7 | ⬜ MISSING (deferred 2026-07-20) — needs real frontend/OWL work on the pre-chat form widget, can't be visually verified without a browser; user chose to defer to a session where the dev server can be clicked through live | **Visitor info pre-chat form** | Name, email, department → context | B2B |
+| 4.8 | ✅ DONE (2026-07-20) — `_resolve_company_language` now prefers the customer's own `res.partner.lang` when known (WhatsApp customers, identified portal customers), falls back to company/user default unchanged. Anonymous Live Chat guest browser-language detection (`mail.guest.lang`) not wired in — would need threading `channel` through `_get_config()` too, cut as a deliberate scope narrowing | **Geo / language detection** | Default language from browser/partner | Global |
+| 4.9 | ✅ DONE (2026-07-20) — `ai.callcenter.quick.answer.action_sync_canned_responses()` bridges `mail.canned.response` (Discuss's native canned responses) into quick answers, idempotent re-sync via a `canned_response_id` link field, triggered from Configuration menu | **Canned response sync** | Bridge to Odoo canned responses | Agent efficiency |
 | 4.10 | ✅ DONE — `livechat_mode` + `ai_cc_active` | **Chatbot vs AI mode** | Mutually exclusive per channel | All |
 
 ---

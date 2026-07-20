@@ -48,6 +48,7 @@
                             <field name="sentiment"/>
                             <field name="last_confidence" widget="percentage"/>
                             <field name="verified_solution" readonly="1"/>
+                            <field name="csat_rating" readonly="1" invisible="not csat_rating"/>
                         </group>
                     </group>
                     <div class="alert alert-info" role="alert" invisible="not handoff_summary">

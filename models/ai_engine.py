@@ -46,7 +46,7 @@ class AICallcenterEngine(models.AbstractModel):
         :param body: plain text of the incoming customer message
         :return: the text reply that was sent to the customer (or False)
         """
-        config = self._get_config()
+        config = self._get_config(partner=partner)
         if not config["enabled"]:
             return False
 
@@ -175,6 +175,24 @@ class AICallcenterEngine(models.AbstractModel):
             if cached_reply:
                 awaiting_llm_reply = False
                 return cached_reply
+
+            if (
+                config.get("business_hours_ai_disabled")
+                and config.get("business_calendar")
+                and not self._is_within_business_hours(config["business_calendar"])
+            ):
+                self._handle_processing_failure(
+                    conversation,
+                    partner,
+                    channel,
+                    channel_type,
+                    config,
+                    failure_type="outside_business_hours",
+                    error_message="Outside configured business hours; AI is disabled during off-hours.",
+                    customer_body=body,
+                    queue=queue,
+                )
+                return False
 
             if self._daily_budget_exceeded(config):
                 self._handle_processing_failure(

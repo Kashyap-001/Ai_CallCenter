@@ -55,6 +55,12 @@ class AICallcenterConversation(models.Model):
         help="AI-generated summary of the conversation, written when escalating to a human "
              "agent (if enabled in Settings), so the agent doesn't have to re-read the thread.",
     )
+    csat_rating = fields.Float(
+        string="Customer Rating",
+        readonly=True,
+        help="Post-chat satisfaction rating (0-5) submitted via Live Chat's native rating "
+             "widget, logged here for AI-vs-human performance comparison.",
+    )
     last_customer_message_at = fields.Datetime(
         string="Last Customer Message At",
         help="Timestamp of the last inbound message from the customer. Used "

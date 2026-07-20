@@ -75,6 +75,7 @@ the Odoo server.
         "views/sale_order_views.xml",
         "views/support_ticket_views.xml",
         "views/ai_test_wizard_views.xml",
+        "views/im_livechat_channel_views.xml",
         "views/knowledge_document_views.xml",
         "views/knowledge_qa_import_wizard_views.xml",
         "views/data_access_views.xml",

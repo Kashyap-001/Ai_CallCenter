@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
+    <record id="action_sync_canned_responses" model="ir.actions.server">
+        <field name="name">Sync Canned Responses into Quick Answers</field>
+        <field name="model_id" ref="model_ai_callcenter_quick_answer"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_sync_canned_responses()</field>
+    </record>
+
     <record id="action_quick_answer" model="ir.actions.act_window">
         <field name="name">Quick Answers</field>
         <field name="res_model">ai.callcenter.quick.answer</field>

@@ -268,6 +268,10 @@
                                 </div>
                                 <label for="ai_cc_offline_message" class="mt8" invisible="not ai_cc_business_calendar_id"/>
                                 <field name="ai_cc_offline_message" widget="text" class="w-100" invisible="not ai_cc_business_calendar_id"/>
+                                <div class="mt8" invisible="not ai_cc_business_calendar_id">
+                                    <label for="ai_cc_business_hours_ai_disabled"/>
+                                    <field name="ai_cc_business_hours_ai_disabled"/>
+                                </div>
                                 <div class="mt8">
                                     <label for="ai_cc_failure_forward_operator"/>
                                     <field name="ai_cc_failure_forward_operator"/>

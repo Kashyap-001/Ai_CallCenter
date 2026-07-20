@@ -136,6 +136,8 @@ class DiscussChannel(models.Model):
             return False
         if self.channel_type not in AI_CHANNEL_TYPES:
             return False
+        if self.livechat_channel_id and not self.livechat_channel_id.ai_cc_enabled:
+            return False
         if self._pways_has_human_operator():
             return False
         if self.chatbot_current_step_id:

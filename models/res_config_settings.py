@@ -365,6 +365,14 @@ class ResConfigSettings(models.TransientModel):
         default=DEFAULT_OFFLINE_MESSAGE,
         help="Shown once when a new conversation starts outside the business hours calendar.",
     )
+    ai_cc_business_hours_ai_disabled = fields.Boolean(
+        string="Disable AI Outside Business Hours",
+        default=False,
+        config_parameter="pways_ai_callcenter.business_hours_ai_disabled",
+        help="When on (requires a Business Hours Calendar above), the AI stops answering "
+             "entirely outside those hours and hands off to a human instead — rather than "
+             "the default of the AI still answering with just an offline notice.",
+    )
     ai_cc_failure_forward_operator = fields.Boolean(
         string="Forward Live Chat to Agent on Failure",
         default=True,
