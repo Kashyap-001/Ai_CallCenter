@@ -1,7 +1,7 @@
 # HANDOFF — pways_ai_callcenter
 
-**Updated:** 2026-07-16, idle — Phase 0 and Phase 1 both fully complete, waiting on user for next
-direction and a commit decision. `/loop 30m` active, refreshes this file every 30 min or immediately once
+**Updated:** 2026-07-20, idle — Phase 0 and Phase 1 both fully complete AND committed. Working tree clean.
+Waiting on user for next task. `/loop 30m` active, refreshes this file every 30 min or immediately once
 real work starts.
 
 ## ⚠️ Read this before trusting any "verified"/"tests passed" claim elsewhere in this project's history
@@ -11,16 +11,20 @@ loader silently never ran them for hours, across ~6 separate "fixed and verified
 appears in `tests/__init__.py` before trusting a "0 failed" result.**
 
 ## Current branch/git state
-Repo: `git init`'d this session (2026-07-16) — module had zero git history before today. All work has
-been on one branch: `task/20260716-escalation-confidence-fix`. Commits so far:
-1. `cd15af8` — full-text search (on its own branch, `task/20260716-postgres-fulltext-knowledge-search`)
-2. `199dc72` — escalation/confidence fix
-3. `1bf63a4` — 3 real bugs: data leak, false-positive keyword match, chatbot handoff error handling
-4. `712ca75` — broken icon + missing base_setup dependency
+Branch: `task/20260716-escalation-confidence-fix`. **Working tree is clean — the Phase 1 batch that was
+"uncommitted" as of the last handoff has since been committed** (3 more commits landed since then).
+Commits so far, newest first:
+1. `e6d18d4` — roadmap/handoff doc updates for Phase 0+1 completion
+2. `ff2806e` — Phase 1: Quick Answer engine roadmap, all 10 items
+3. `913c34f` — test-registration gap fix + the real bugs it surfaced
+4. `37337c3` — roadmap reconciliation + handoff doc updates
 5. `4f21948` — Phase 0 completion (queue locking, WhatsApp enable check)
-6. `37337c3` — roadmap/handoff doc updates
-7. **Uncommitted right now**: the entire Phase 1 batch (10 items) + the test-registration fix + the
-   full-text-search relevance bug fix + several other real bugs the fixed test registration surfaced.
+6. `712ca75` — broken icon + missing base_setup dependency
+7. `1bf63a4` — 3 real bugs: data leak, false-positive keyword match, chatbot handoff error handling
+8. `199dc72` — escalation/confidence fix
+9. `cd15af8` — full-text search (own branch, `task/20260716-postgres-fulltext-knowledge-search`)
+
+Not yet merged to `main` — still on the task branch. No PR opened yet.
 
 ## This session's work, roughly in order (all verified live, not just via tests)
 
@@ -78,11 +82,8 @@ script this session briefly left `pways_ai_callcenter.enabled = False` in the DB
 reset — always double check config state left behind by verification scripts before handing back control.
 
 ## Next
-1. **Commit the huge uncommitted batch** — Phase 1 (10 items) + the test-registration fix + the
-   full-text-search relevance fix + the closing-message boolean fix, all verified live and via the full
-   (now-actually-running) test suite. Probably worth 2-3 separate commits given the size (e.g. one for
-   the test-registration + bug-fixes-it-surfaced, one for the Phase 1 feature batch) rather than one
-   giant commit — ask the user's preference.
+1. **Merge/PR the task branch to `main`** — not done yet, everything is still sitting on
+   `task/20260716-escalation-confidence-fix`. Ask user before opening a PR or merging.
 2. **Agent chat view improvements** (Phase 6) — deferred, need to ask what specifically feels
    non-optimal about the current support team web chat view before starting.
 3. After that: Phase 2+ of the roadmap, or the real deferred backlog above.
