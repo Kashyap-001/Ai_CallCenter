@@ -6,6 +6,11 @@ class ResPartner(models.Model):
     _inherit = "res.partner"
 
     ai_cc_conversation_count = fields.Integer(compute="_compute_ai_cc_conversation_count")
+    ai_cc_vip = fields.Boolean(
+        string="VIP Customer (AI Priority)",
+        help="VIP customers' messages are processed first in the AI reply queue, ahead "
+             "of other pending messages.",
+    )
 
     @api.depends()
     def _compute_ai_cc_conversation_count(self):

@@ -132,6 +132,9 @@ class AICallcenterEngine(models.AbstractModel):
             "daily_api_call_limit": int(
                 icp.get_param("pways_ai_callcenter.daily_api_call_limit", 0) or 0
             ),
+            "rate_limit_per_minute": int(
+                icp.get_param("pways_ai_callcenter.rate_limit_per_minute", 0) or 0
+            ),
             "handoff_summary_enabled": icp.get_param(
                 "pways_ai_callcenter.handoff_summary_enabled", "False"
             ) in ("True", "1", True),

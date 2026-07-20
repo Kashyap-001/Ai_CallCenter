@@ -81,6 +81,10 @@ class AICallcenterSupportTicket(models.Model):
         help="Marked by a human agent as a resolution worth learning from. "
              "Adds the exchange to the AI's knowledge base.",
     )
+    ai_followup_sent = fields.Boolean(
+        string="AI Follow-up Sent", default=False,
+        help="Set once a stale-ticket follow-up reminder has been sent, so it's only sent once.",
+    )
     partner_sale_order_count = fields.Integer(compute="_compute_partner_stat_counts")
     partner_invoice_count = fields.Integer(compute="_compute_partner_stat_counts")
     partner_open_ticket_count = fields.Integer(compute="_compute_partner_stat_counts")
@@ -147,6 +151,44 @@ class AICallcenterSupportTicket(models.Model):
                 ("stage_id.is_close", "=", False),
             ],
         }
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        tickets = super().create(vals_list)
+        webhook = self.env["ai.callcenter.webhook"].sudo()
+        for ticket in tickets.filtered("ai_generated"):
+            webhook.fire(
+                "ticket_created",
+                {
+                    "ticket_id": ticket.id,
+                    "name": ticket.name,
+                    "partner_id": ticket.partner_id.id,
+                    "priority": ticket.priority,
+                    "category": ticket.category,
+                },
+                company_id=self.env.company.id,
+            )
+        return tickets
+
+    @api.model
+    def _cron_ai_followup_stale_tickets(self, days_threshold=3):
+        """8.2 — extends the sale.order quote-reminder pattern to AI-generated tickets
+        that have gone quiet, before 7.4's auto-close cron eventually closes them."""
+        cutoff = fields.Datetime.now() - timedelta(days=days_threshold)
+        tickets = self.search([
+            ("ai_generated", "=", True),
+            ("ai_followup_sent", "=", False),
+            ("stage_id.is_close", "=", False),
+            ("create_date", "<=", cutoff),
+        ])
+        engine = self.env["ai.callcenter.engine"]
+        for ticket in tickets:
+            reminder = (
+                f"Hi! Just checking in on your support request \"{ticket.name}\" — "
+                "is this still an issue, or has it been resolved?"
+            )
+            if engine._send_followup_reminder(ticket.ai_conversation_id, reminder):
+                ticket.ai_followup_sent = True
 
     @api.model
     def _cron_auto_close_stale_tickets(self):

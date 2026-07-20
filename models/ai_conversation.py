@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import logging
+from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
@@ -64,6 +65,10 @@ class AICallcenterConversation(models.Model):
     internal_notes = fields.Text(
         string="Internal Notes",
         help="Agent-only notes about this conversation. Never sent to the customer.",
+    )
+    abandonment_recovery_sent = fields.Boolean(
+        default=False,
+        help="Set once an abandoned-chat recovery message has been sent, so it's only sent once.",
     )
     user_id = fields.Many2one(
         "res.users", string="Assigned Agent",
@@ -168,6 +173,29 @@ class AICallcenterConversation(models.Model):
         for rec in self:
             rec.message_count = len(rec.message_ids)
 
+    @api.model
+    def _cron_recover_abandoned_conversations(self, minutes_threshold=15):
+        """8.3 — if the AI replied and the customer never came back, send one
+        re-engagement nudge. Only targets conversations still being AI-handled
+        (not already escalated/resolved) whose most recent message was the AI's own
+        (i.e. genuinely waiting on the customer, not mid-escalation or already closed)."""
+        cutoff = fields.Datetime.now() - timedelta(minutes=minutes_threshold)
+        candidates = self.search([
+            ("state", "=", "active"),
+            ("abandonment_recovery_sent", "=", False),
+            ("last_customer_message_at", "<=", cutoff),
+        ])
+        engine = self.env["ai.callcenter.engine"]
+        recovery_text = "Are you still there? Let me know if you need anything else!"
+        for conversation in candidates:
+            last_message = conversation.message_ids.sorted("id")[-1:] if conversation.message_ids else False
+            if not last_message or last_message.author_type != "ai":
+                continue
+            if engine._send_followup_reminder(
+                conversation, recovery_text, action_taken="abandonment_recovery"
+            ):
+                conversation.abandonment_recovery_sent = True
+
     def action_mark_resolved(self):
         icp = self.env["ir.config_parameter"].sudo()
         closing_enabled = icp.get_param(
@@ -178,7 +206,10 @@ class AICallcenterConversation(models.Model):
             "Thanks for chatting with us! If you need anything else, feel free to reach out again.",
         ).strip()
         engine = self.env["ai.callcenter.engine"]
+        webhook = self.env["ai.callcenter.webhook"].sudo()
         for rec in self:
+            if rec.state != "resolved":
+                webhook.fire("resolve", rec._webhook_payload(), company_id=self.env.company.id)
             if closing_enabled and closing_message and rec.state != "resolved":
                 if rec.channel_id and rec.channel_type == "livechat" and not rec.channel_id.livechat_end_dt:
                     author = rec.channel_id._pways_ai_author_partner()
@@ -234,6 +265,31 @@ class AICallcenterConversation(models.Model):
                 "action_taken": "learn_verified",
             })
 
+    def _webhook_payload(self):
+        self.ensure_one()
+        return {
+            "conversation_id": self.id,
+            "partner_id": self.partner_id.id,
+            "partner_name": self.partner_id.name,
+            "channel_type": self.channel_type,
+            "state": self.state,
+            "last_intent": self.last_intent,
+            "sentiment": self.sentiment,
+        }
+
+    def _run_escalation_server_action(self):
+        """8.5 — optional admin-configured ir.actions.server, run once per real escalation."""
+        self.ensure_one()
+        action_id = self.env["ir.config_parameter"].sudo().get_param(
+            "pways_ai_callcenter.escalation_server_action_id"
+        )
+        if not action_id:
+            return
+        action = self.env["ir.actions.server"].sudo().browse(int(action_id)).exists()
+        if not action:
+            return
+        action.with_context(active_model=self._name, active_id=self.id, active_ids=self.ids).run()
+
     def _maybe_generate_handoff_summary(self):
         self.ensure_one()
         engine = self.env["ai.callcenter.engine"]
@@ -256,8 +312,13 @@ class AICallcenterConversation(models.Model):
         )
         message = (customer_message or default_message).strip()
         for rec in self:
-            if not rec.handoff_summary and rec.state != "escalated":
-                rec._maybe_generate_handoff_summary()
+            if rec.state != "escalated":
+                if not rec.handoff_summary:
+                    rec._maybe_generate_handoff_summary()
+                rec._run_escalation_server_action()
+                self.env["ai.callcenter.webhook"].sudo().fire(
+                    "escalate", rec._webhook_payload(), company_id=self.env.company.id
+                )
             human_took_over = False
             if rec.channel_id and rec.channel_type == "livechat":
                 human_took_over = rec.channel_id._pways_handoff_to_human_agent(

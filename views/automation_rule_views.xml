@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automation_rule_list" model="ir.ui.view">
+        <field name="name">ai.callcenter.automation.rule.list</field>
+        <field name="model">ai.callcenter.automation.rule</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="intent_keys"/>
+                <field name="confidence_below"/>
+                <field name="confidence_above"/>
+                <field name="action"/>
+                <field name="server_action_id" optional="show"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_automation_rule_form" model="ir.ui.view">
+        <field name="name">ai.callcenter.automation.rule.form</field>
+        <field name="model">ai.callcenter.automation.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Escalate low-confidence complaints"/></h1>
+                    </div>
+                    <group>
+                        <group string="Match When">
+                            <field name="intent_keys" placeholder="e.g. complaint,refund_request (blank = any intent)"/>
+                            <field name="confidence_below" placeholder="e.g. 0.5 (0 = no lower bound)"/>
+                            <field name="confidence_above" placeholder="e.g. 0.9 (0 = no upper bound)"/>
+                        </group>
+                        <group string="Then">
+                            <field name="action"/>
+                            <field name="server_action_id" invisible="action != 'server_action'"/>
+                            <field name="active"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_automation_rule" model="ir.actions.act_window">
+        <field name="name">Automation Rules</field>
+        <field name="res_model">ai.callcenter.automation.rule</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add your first automation rule</p>
+            <p>
+                Automatically escalate or run a custom server action when the AI's detected
+                intent and confidence match conditions you define.
+            </p>
+        </field>
+    </record>
+</odoo>

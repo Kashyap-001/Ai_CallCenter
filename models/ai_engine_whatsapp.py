@@ -80,6 +80,29 @@ class AICallcenterEngine(models.AbstractModel):
             return
         self._send_whatsapp_reengagement(conversation, partner, reply, config)
 
+    def _send_followup_reminder(self, conversation, reminder_text, action_taken="followup_reminder"):
+        """8.2 — shared delivery for stale-record follow-up crons (tickets, leads; quote
+        follow-ups keep their own long-standing sale_order.py implementation unchanged).
+        Posts on whichever channel the conversation originated on and logs it, same as
+        every other AI-authored message in this module."""
+        if not conversation:
+            return False
+        if conversation.channel_type == "livechat" and conversation.channel_id:
+            conversation.channel_id.sudo().message_post(
+                body=reminder_text, message_type="comment", subtype_xmlid="mail.mt_comment"
+            )
+        elif conversation.channel_type == "whatsapp" and conversation.partner_id:
+            self._deliver_whatsapp_message(conversation, conversation.partner_id, reminder_text)
+        else:
+            return False
+        self.env["ai.callcenter.message"].create({
+            "conversation_id": conversation.id,
+            "author_type": "ai",
+            "body": reminder_text,
+            "action_taken": action_taken,
+        })
+        return True
+
     def _deliver_whatsapp_message(self, conversation, partner, reply):
         api = self.env["ai.callcenter.whatsapp.api"].sudo()
         phone = api.get_partner_phone(partner)

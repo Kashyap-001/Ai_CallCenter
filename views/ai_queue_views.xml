@@ -7,6 +7,7 @@
             <list string="AI Message Queue" decoration-danger="state=='failed'" decoration-muted="state=='done'">
                 <field name="create_date"/>
                 <field name="partner_id"/>
+                <field name="is_vip" optional="show"/>
                 <field name="channel_type"/>
                 <field name="body"/>
                 <field name="state"/>
@@ -41,5 +42,23 @@
         <field name="view_mode">list</field>
         <field name="search_view_id" ref="view_ai_queue_search"/>
         <field name="help">Inbound messages waiting to be (or that failed to be) processed by the AI engine.</field>
+    </record>
+
+    <record id="action_ai_queue_bulk_retry" model="ir.actions.server">
+        <field name="name">Retry Selected</field>
+        <field name="model_id" ref="model_ai_callcenter_queue"/>
+        <field name="binding_model_id" ref="model_ai_callcenter_queue"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">records.action_retry()</field>
+    </record>
+
+    <record id="action_ai_queue_failed" model="ir.actions.act_window">
+        <field name="name">Failed Jobs</field>
+        <field name="res_model">ai.callcenter.queue</field>
+        <field name="view_mode">list</field>
+        <field name="domain">[('state', '=', 'failed')]</field>
+        <field name="search_view_id" ref="view_ai_queue_search"/>
+        <field name="help">Messages that failed to process — retry individually or select several and use Actions &gt; Retry Selected.</field>
     </record>
 </odoo>

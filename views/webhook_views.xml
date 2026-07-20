@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_webhook_list" model="ir.ui.view">
+        <field name="name">ai.callcenter.webhook.list</field>
+        <field name="model">ai.callcenter.webhook</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="url"/>
+                <field name="on_escalate"/>
+                <field name="on_resolve"/>
+                <field name="on_ticket_created"/>
+                <field name="on_lead_created"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_webhook_form" model="ir.ui.view">
+        <field name="name">ai.callcenter.webhook.form</field>
+        <field name="model">ai.callcenter.webhook</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Slack notifications"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="url" placeholder="https://example.com/webhook"/>
+                            <field name="secret" password="True"
+                                   placeholder="Optional - used to sign requests"/>
+                            <field name="active"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Fires On">
+                            <field name="on_escalate"/>
+                            <field name="on_resolve"/>
+                            <field name="on_ticket_created"/>
+                            <field name="on_lead_created"/>
+                        </group>
+                    </group>
+                    <div class="text-muted">
+                        Each event POSTs a JSON body to the URL above. When a secret is set, the
+                        request includes an <code>X-PWays-Signature</code> header
+                        (HMAC-SHA256 of the raw body) so you can verify it came from this system.
+                        Best-effort delivery only — no retry queue.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_webhook" model="ir.actions.act_window">
+        <field name="name">Webhooks</field>
+        <field name="res_model">ai.callcenter.webhook</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add your first webhook</p>
+            <p>POST conversation/ticket/lead events to an external URL.</p>
+        </field>
+    </record>
+</odoo>

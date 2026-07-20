@@ -270,6 +270,14 @@ class ResConfigSettings(models.TransientModel):
         help="Maximum LLM API calls per day across all conversations. Once reached, new "
              "messages are handed off to a human instead of calling the LLM. 0 = unlimited.",
     )
+    ai_cc_rate_limit_per_minute = fields.Integer(
+        string="Rate Limit (messages/min per customer)",
+        default=0,
+        config_parameter="pways_ai_callcenter.rate_limit_per_minute",
+        help="Maximum inbound messages a single customer can send per minute before "
+             "further messages are silently dropped (flood/abuse protection). "
+             "0 = unlimited.",
+    )
     ai_cc_bot_partner_id = fields.Many2one(
         "res.partner",
         string="AI Bot Identity (optional)",
@@ -277,6 +285,16 @@ class ResConfigSettings(models.TransientModel):
         help="Optional dedicated contact used as the sender for AI-authored messages, "
              "instead of impersonating whatever human is set as the channel's Live Chat "
              "operator. Leave blank to keep today's default (post as the operator).",
+    )
+    ai_cc_escalation_server_action_id = fields.Many2one(
+        "ir.actions.server",
+        string="Server Action on Escalation (optional)",
+        config_parameter="pways_ai_callcenter.escalation_server_action_id",
+        domain=[("model_id.model", "=", "ai.callcenter.conversation")],
+        help="Optional: run a custom server action whenever a conversation is escalated to "
+             "a human — e.g. create an activity, post to Slack/Teams via a webhook call, or "
+             "any other automation you configure via Settings > Technical > Server Actions. "
+             "The escalated conversation is available as the action's active record.",
     )
     ai_cc_sustained_negative_turns = fields.Integer(
         string="Sustained Negative Sentiment Turns",

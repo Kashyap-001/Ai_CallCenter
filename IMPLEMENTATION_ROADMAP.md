@@ -4,20 +4,19 @@
 **Not** tied to insurance, banking, or any single vertical.
 
 **Current module version:** 19.0.2.2.0  
-**Last updated:** 2026-07-20 (Phase 7 batch — see below)
+**Last updated:** 2026-07-20 (Phase 8 batch — see below)
 
 ---
 
-## Reconciliation status (2026-07-16, Phase 2+3+4+5+6+7 items updated 2026-07-20)
+## Reconciliation status (2026-07-16, Phase 2+3+4+5+6+7+8 items updated 2026-07-20)
 
 Every item below was checked against the actual code, not assumed from this doc's prior (2026-07-09, never-updated) state. Legend: ✅ DONE · 🟡 PARTIAL · ⬜ MISSING.
 
-**Totals: 77 DONE / 14 PARTIAL / 57 MISSING of 148 tracked items, updated 2026-07-20.
+**Totals: 85 DONE / 12 PARTIAL / 51 MISSING of 148 tracked items, updated 2026-07-20.
 Phase 0 (12/12), Phase 1 (15/15), Phase 2 (6/8, 2 missing by deliberate design), Phase 3 (12/13, only 3.6
 deferred), Phase 4 (9/10, only 4.7 deferred), Phase 5 (3/10 contained items), Phase 6 (5/10 contained
-items), and Phase 7 (5/10 contained items — 7.1/7.3/7.4/7.6/7.10; 7.9 can't be built in this environment
-at all, the other 4 are speculative or bigger subsystems) are now resolved to the extent this session
-covered.**
+items), Phase 7 (5/10 contained items), and Phase 8 (8/8 — the full phase, no items needed deferring)
+are now resolved to the extent this session covered.**
 
 Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/pivot views anywhere in the module. **Phase 11 (Security/compliance) is 100% missing** — no row-level `ir.rule` records, no PII redaction, no encrypted secrets, no data retention. **Phase 6 (Agent workspace)** is almost entirely missing — no dashboard, no takeover action, no SLA timers. Biggest pleasant surprise: **Phase 12.3 (MCP/tool-calling)** is done and *more* capable than the roadmap envisioned — real agentic tool-calling for 6 of 7 LLM providers, not a stub.
 
@@ -325,14 +324,14 @@ Customer message
 
 | # | Status | Feature | Description | Applies to |
 |---|---|---------|-------------|------------|
-| 8.1 | ⬜ MISSING | **Automation rules** | If intent=X and confidence>Y → action Z | All |
-| 8.2 | 🟡 PARTIAL — only the `sale.order` quote-reminder cron exists, nothing for tickets/leads/idle chats | **Scheduled follow-ups** | Extend quote reminder to tickets, leads | All |
-| 8.3 | ⬜ MISSING | **Abandoned chat recovery** | Message if visitor left mid-conversation | eCommerce |
-| 8.4 | ⬜ MISSING | **Webhook outbound** | POST conversation events externally | Integrations |
-| 8.5 | ⬜ MISSING — escalation just sets state + delivers a message | **Server actions on escalate** | Create activity, send Slack/Teams | Enterprise IT |
-| 8.6 | ⬜ MISSING — `ai_queue.py` processes strictly `create_date asc`, no VIP/priority field | **Queue priority** | VIP partners processed first | B2B |
-| 8.7 | 🟡 PARTIAL — manual `action_retry()` exists on the queue record, no bulk-retry UI or dedicated dead-letter view | **Retry / dead-letter queue** | UI for failed jobs with bulk retry | Ops |
-| 8.8 | ⬜ MISSING — no rate-limit/throttle logic anywhere | **Rate limiting** | Per-partner message flood protection | Security |
+| 8.1 | ✅ DONE (2026-07-20) — new `ai.callcenter.automation.rule` model (intent + confidence-below/above conditions, first-match-wins by sequence), actions: escalate (deferred to the existing action-dispatch flow, never called directly, so it can't double-fire the hand-off) or run a custom `ir.actions.server` | **Automation rules** | If intent=X and confidence>Y → action Z | All |
+| 8.2 | ✅ DONE (2026-07-20) — new `_cron_ai_followup_stale_tickets()`/`_cron_ai_followup_stale_leads()`, extends the existing `sale.order` quote-reminder pattern via a new shared `_send_followup_reminder()` delivery helper (idle chats handled separately by 8.3) | **Scheduled follow-ups** | Extend quote reminder to tickets, leads | All |
+| 8.3 | ✅ DONE (2026-07-20) — new `_cron_recover_abandoned_conversations()`, one nudge when the AI's own last message got no customer reply within N minutes, reuses the same `_send_followup_reminder()` helper | **Abandoned chat recovery** | Message if visitor left mid-conversation | eCommerce |
+| 8.4 | ✅ DONE (2026-07-20) — new `ai.callcenter.webhook` model (escalate/resolve/ticket_created/lead_created events, optional HMAC-SHA256 signature header). Deliberately narrow: fixed event set, no retry queue, best-effort delivery that never blocks the caller's own flow | **Webhook outbound** | POST conversation events externally | Integrations |
+| 8.5 | ✅ DONE (2026-07-20) — new `ai_cc_escalation_server_action_id` setting, runs an admin-configured `ir.actions.server` once per real escalation (reuses Odoo's own server-action infrastructure — Create Activity, custom code, etc. all already supported natively) | **Server actions on escalate** | Create activity, send Slack/Teams | Enterprise IT |
+| 8.6 | ✅ DONE (2026-07-20) — new `res.partner.ai_cc_vip` flag, denormalized onto `ai.callcenter.queue.is_vip` (stored related field, avoids a join in the claim query's hot path), claim SQL now orders `is_vip DESC, create_date ASC` | **Queue priority** | VIP partners processed first | B2B |
+| 8.7 | ✅ DONE (2026-07-20) — bulk retry via a `ir.actions.server` bound to the list view's selection toolbar (`records.action_retry()`, zero new Python — the method already supported acting on a whole recordset), plus a dedicated "Failed Jobs" menu/view | **Retry / dead-letter queue** | UI for failed jobs with bulk retry | Ops |
+| 8.8 | ✅ DONE (2026-07-20) — new `ai_cc_rate_limit_per_minute` setting, same atomic per-minute-bucket counter pattern as the Phase 3.9 daily budget cap, scoped per-partner. Anonymous messages with no partner are not rate-limited by this check | **Rate limiting** | Per-partner message flood protection | Security |
 
 ---
 

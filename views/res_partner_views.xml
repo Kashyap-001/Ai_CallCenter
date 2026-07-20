@@ -12,6 +12,10 @@
                     <field name="ai_cc_conversation_count" widget="statinfo" string="AI Conversations"/>
                 </button>
             </div>
+            <div name="button_box" position="before">
+                <field name="ai_cc_vip" widget="boolean_favorite" nolabel="1"
+                       groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+            </div>
         </field>
     </record>
 </odoo>

@@ -45,6 +45,31 @@ class AICallcenterEngine(models.AbstractModel):
         count = self.env.cr.fetchone()[0]
         return count > limit
 
+    def _partner_rate_limited(self, partner, config):
+        """8.8 — per-partner flood protection: max N inbound messages per rolling minute.
+        Same atomic-counter pattern as _daily_budget_exceeded, keyed per-partner-per-minute
+        so it self-resets every minute with no cleanup needed. 0/blank limit = unlimited
+        (default). Anonymous messages with no partner are not rate-limited by this check."""
+        if not partner:
+            return False
+        limit = int(config.get("rate_limit_per_minute") or 0)
+        if limit <= 0:
+            return False
+        minute_bucket = fields.Datetime.now().strftime("%Y%m%d%H%M")
+        key = f"pways_ai_callcenter.rate_{partner.id}_{minute_bucket}"
+        self.env.cr.execute(
+            """
+            INSERT INTO ir_config_parameter (key, value)
+            VALUES (%(key)s, '1')
+            ON CONFLICT (key) DO UPDATE
+                SET value = (ir_config_parameter.value::int + 1)::varchar
+            RETURNING value::int
+            """,
+            {"key": key},
+        )
+        count = self.env.cr.fetchone()[0]
+        return count > limit
+
     def _call_llm(self, config, system_prompt, history, partner=None):
         provider = config.get("provider") or "anthropic"
         if not config.get("api_key") and provider != "custom":

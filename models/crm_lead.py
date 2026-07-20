@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-from odoo import fields, models
+from datetime import timedelta
+
+from odoo import api, fields, models
 
 
 class CrmLead(models.Model):
@@ -13,6 +15,47 @@ class CrmLead(models.Model):
         string="Created by AI Agent", default=False,
         help="Checked when the AI agent created this CRM record.",
     )
+    ai_followup_sent = fields.Boolean(
+        string="AI Follow-up Sent", default=False,
+        help="Set once a stale-lead follow-up reminder has been sent, so it's only sent once.",
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        leads = super().create(vals_list)
+        webhook = self.env["ai.callcenter.webhook"].sudo()
+        for lead in leads.filtered("ai_generated"):
+            webhook.fire(
+                "lead_created",
+                {
+                    "lead_id": lead.id,
+                    "name": lead.name,
+                    "partner_id": lead.partner_id.id,
+                    "email_from": lead.email_from,
+                },
+                company_id=self.env.company.id,
+            )
+        return leads
+
+    def _cron_ai_followup_stale_leads(self, days_threshold=3):
+        """8.2 — extends the sale.order quote-reminder pattern to AI-generated leads
+        that have gone quiet (still in an open, non-won, non-lost stage)."""
+        cutoff = fields.Datetime.now() - timedelta(days=days_threshold)
+        leads = self.search([
+            ("ai_generated", "=", True),
+            ("ai_followup_sent", "=", False),
+            ("active", "=", True),
+            ("stage_id.is_won", "=", False),
+            ("create_date", "<=", cutoff),
+        ])
+        engine = self.env["ai.callcenter.engine"]
+        for lead in leads:
+            reminder = (
+                f"Hi! Just following up on your interest — is there anything I can help "
+                f"clarify about {lead.name}, or would you like to move forward?"
+            )
+            if engine._send_followup_reminder(lead.ai_conversation_id, reminder):
+                lead.ai_followup_sent = True
 
 from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
 

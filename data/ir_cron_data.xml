@@ -30,4 +30,34 @@
         <field name="interval_type">days</field>
         <field name="active">True</field>
     </record>
+
+    <record id="ir_cron_ai_followup_stale_tickets" model="ir.cron">
+        <field name="name">AI Call Center: Follow up on stale AI-generated tickets</field>
+        <field name="model_id" ref="model_ai_callcenter_support_ticket"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_ai_followup_stale_tickets()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active">True</field>
+    </record>
+
+    <record id="ir_cron_ai_followup_stale_leads" model="ir.cron">
+        <field name="name">AI Call Center: Follow up on stale AI-generated leads</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_ai_followup_stale_leads()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active">True</field>
+    </record>
+
+    <record id="ir_cron_ai_recover_abandoned_conversations" model="ir.cron">
+        <field name="name">AI Call Center: Recover abandoned conversations</field>
+        <field name="model_id" ref="model_ai_callcenter_conversation"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_recover_abandoned_conversations()</field>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+        <field name="active">True</field>
+    </record>
 </odoo>

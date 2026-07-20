@@ -52,6 +52,11 @@
                                 </div>
                                 <div class="text-muted">0 = unlimited. Once reached, new messages hand off to a human instead of calling the LLM.</div>
                                 <div class="row mt8">
+                                    <label for="ai_cc_rate_limit_per_minute" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_rate_limit_per_minute" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted">0 = unlimited. Further messages are silently dropped, not replied to.</div>
+                                <div class="row mt8">
                                     <label for="ai_cc_sustained_negative_turns" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_sustained_negative_turns" class="col-lg-9"/>
                                 </div>
@@ -89,6 +94,10 @@
                                 <div class="row mt8">
                                     <label for="ai_cc_bot_partner_id" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_bot_partner_id" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_escalation_server_action_id" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_escalation_server_action_id" class="col-lg-9"/>
                                 </div>
                             </div>
                         </setting>

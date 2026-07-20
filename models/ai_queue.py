@@ -24,6 +24,11 @@ class AICallcenterQueue(models.Model):
         "res.partner", string="Customer",
         help="Customer who sent the inbound message being processed.",
     )
+    is_vip = fields.Boolean(
+        related="partner_id.ai_cc_vip", store=True, index=True,
+        help="Denormalized from the customer for fast queue-ordering (avoids a join in "
+             "the claim query's hot path). VIP jobs are claimed before older non-VIP ones.",
+    )
     channel_id = fields.Many2one(
         "discuss.channel", string="Chat Channel",
         help="Live Chat channel the message came from, if applicable.",
@@ -83,7 +88,7 @@ class AICallcenterQueue(models.Model):
             """
             SELECT id FROM ai_callcenter_queue
             WHERE state = 'pending'
-            ORDER BY create_date ASC
+            ORDER BY is_vip DESC, create_date ASC
             LIMIT %s
             FOR UPDATE SKIP LOCKED
             """,

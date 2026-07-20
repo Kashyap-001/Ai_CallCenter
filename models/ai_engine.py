@@ -73,6 +73,14 @@ class AICallcenterEngine(models.AbstractModel):
             }
         )
 
+        if self._partner_rate_limited(partner, config):
+            _logger.warning(
+                "AI Call Center: partner %s exceeded the per-minute message rate limit — "
+                "dropping this message without a reply.",
+                partner.id if partner else None,
+            )
+            return False
+
         # Hard-coded keyword escalation, independent of the LLM.
         if self._body_matches_keywords(body, config["escalation_keywords"]):
             conversation.action_escalate()
@@ -279,6 +287,19 @@ class AICallcenterEngine(models.AbstractModel):
             )
             if len(previous_sentiments) == threshold - 1 and all(s == "negative" for s in previous_sentiments):
                 action = "escalate"
+
+        matched_rule = self.env["ai.callcenter.automation.rule"].sudo().find_matching_rule(
+            ai_data.get("intent"), confidence, company_id=self.env.company.id
+        )
+        if matched_rule and not pending_escalation:
+            if matched_rule.action == "escalate":
+                # Deferred to the existing action-dispatch block below (same as the
+                # confidence-threshold/sustained-sentiment checks above) so escalation
+                # only actually happens once, through the one code path that also
+                # delivers the hand-off message - never called directly here.
+                action = "escalate"
+            else:
+                matched_rule._apply(conversation)
 
         action_taken = "none"
         if action == "create_quote" and config["auto_create_quote"]:

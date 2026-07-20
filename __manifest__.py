@@ -75,6 +75,8 @@ the Odoo server.
         "views/crm_lead_views.xml",
         "views/crm_stage_views.xml",
         "views/res_partner_views.xml",
+        "views/automation_rule_views.xml",
+        "views/webhook_views.xml",
         "views/sale_order_views.xml",
         "views/support_ticket_views.xml",
         "views/ai_test_wizard_views.xml",

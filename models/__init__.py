@@ -4,6 +4,7 @@ from . import llm_provider
 from . import res_config_settings
 from . import ai_conversation
 from . import ai_queue
+from . import automation_rule
 # AI engine (split across focused modules; load base first, then extensions)
 from . import ai_engine
 from . import ai_engine_config
@@ -36,3 +37,4 @@ from . import support_team
 from . import support_ticket
 from . import whatsapp_api
 from . import whatsapp_template
+from . import webhook
