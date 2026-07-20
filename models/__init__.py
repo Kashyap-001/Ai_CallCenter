@@ -19,7 +19,9 @@ from . import data_access
 from . import knowledge_tag
 from . import knowledge_document
 from . import knowledge_chunk
+from . import quick_answer_category
 from . import quick_answer
+from . import answer_cache
 from . import chatbot_script_step
 from . import discuss_channel
 from . import crm_lead

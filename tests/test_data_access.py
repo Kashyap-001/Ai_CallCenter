@@ -100,3 +100,36 @@ class TestDataAccess(TransactionCase):
         self.customer.write({"comment": "VIP customer, handle with care."})
         snippet = access.build_snippet(self.customer, body_text="")
         self.assertIn("VIP customer", snippet)
+
+    def test_no_partner_never_leaks_unscoped_records(self):
+        # Real bug found live: an anonymous Live Chat guest (no res.partner at all) asking
+        # a general question triggered every partner-scoped data-access config with no
+        # partner filter applied, and the "no token match -> fall back to recent records"
+        # path then returned the N most recent records system-wide - other customers' data,
+        # to a completely unauthenticated visitor.
+        self.access_model._ensure_partner_notes_access()
+        access = self.access_model.search([("model_name", "=", "res.partner")], limit=1)
+        other_customer = self.env["res.partner"].create({
+            "name": "Someone Else", "comment": "Confidential internal note about this customer.",
+        })
+        snippet = access.build_snippet(False, body_text="what can you tell me about my account")
+        self.assertEqual(snippet, "")
+        self.assertNotIn("Confidential", snippet)
+        self.assertNotIn(other_customer.name, snippet)
+
+    def test_no_partner_falls_back_to_empty_not_recent_records(self):
+        if "account.move" not in self.env:
+            self.skipTest("account module required")
+        self.access_model._ensure_invoice_access()
+        access = self.access_model.search([("model_name", "=", "account.move")], limit=1)
+        invoice = self.env["account.move"].sudo().create({
+            "move_type": "out_invoice",
+            "partner_id": self.customer.id,
+            "invoice_line_ids": [(0, 0, {"name": "Test line", "quantity": 1, "price_unit": 10.0})],
+        })
+        invoice.action_post()
+        # Same natural-language phrasing as the token-match fallback test above, but with
+        # no partner at all - must return nothing, not someone else's invoice.
+        snippet = access.build_snippet(False, body_text="what's my invoice status")
+        self.assertEqual(snippet, "")
+        self.assertNotIn(invoice.name, snippet)

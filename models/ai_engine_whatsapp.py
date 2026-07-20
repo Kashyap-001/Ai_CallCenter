@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Live Chat typing, message delivery, and WhatsApp outbound for the AI engine."""
+import json
 import logging
 import re
 import time
@@ -39,6 +40,11 @@ class AICallcenterEngine(models.AbstractModel):
             author = channel.livechat_operator_id if channel.livechat_operator_id else False
             chunks = [reply] if reply else []
             delay = max(0.4, (config.get("reply_chunk_delay_ms") or 900) / 1000.0)
+            suggested = []
+            if config.get("quick_answer_enabled", True):
+                suggested = self.env["ai.callcenter.quick.answer"].sudo().get_suggested_replies(
+                    channel_type, company_id=self.env.company.id,
+                )
 
             try:
                 for index, chunk in enumerate(chunks):
@@ -50,12 +56,14 @@ class AICallcenterEngine(models.AbstractModel):
                         chunk,
                         typing_already_visible=typing_already_visible and index == 0,
                     )
+                    is_last_chunk = index == len(chunks) - 1
                     posted = channel.sudo().message_post(
                         body=chunk,
                         message_type="comment",
                         subtype_xmlid="mail.mt_comment",
                         author_id=author.id if author else False,
                         ai_cc_typewriter=bool(config.get("reply_typewriter_enabled", True)),
+                        ai_cc_quick_replies=json.dumps(suggested) if is_last_chunk and suggested else False,
                     )
                     self._flush_livechat_bus()
                     if index < len(chunks) - 1:

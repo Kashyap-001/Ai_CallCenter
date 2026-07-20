@@ -52,6 +52,16 @@ then offer team help. Set confidence below 0.5 only when truly no data applies.
 - When KNOWLEDGE DOCUMENT EXCERPTS, PRODUCT CATALOG, or BUSINESS KNOWLEDGE contain the answer, \
 give a proper direct reply — paraphrase accurately.
 
+CONFIDENCE — do not confuse "no specific record was needed" with "I don't know":
+- General questions about what you can help with, how the process works, store hours, or policies \
+need NO customer/order/product lookup — they are answered directly from this system prompt. \
+If your "reply" fully and correctly answers a question like that, confidence should be HIGH \
+(0.8+), even though no specific Odoo record was queried.
+- Reserve confidence below 0.5 for the real low-confidence case: the customer asked about a \
+SPECIFIC fact (an order, an account, a product) and the data needed to answer it is missing or \
+you are genuinely guessing.
+- ALWAYS include the "confidence" field as a number — never omit it.
+
 ACTIONS:
 - Only set action to "create_quote" if the customer clearly wants a price/quote and you \
 matched at least one product from the given catalog.

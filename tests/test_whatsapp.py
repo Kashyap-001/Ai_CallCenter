@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+import hashlib
+import hmac
 import json
 from unittest.mock import patch
 
@@ -6,11 +8,14 @@ from odoo import fields
 from odoo.tests import HttpCase, TransactionCase, tagged
 
 
-def _text_message_payload(phone, body, contact_name=None):
+def _text_message_payload(phone, body, contact_name=None, wamid=None):
+    message = {"type": "text", "from": phone, "text": {"body": body}}
+    if wamid:
+        message["id"] = wamid
     entry = {
         "changes": [{
             "value": {
-                "messages": [{"type": "text", "from": phone, "text": {"body": body}}],
+                "messages": [message],
                 "contacts": [{"profile": {"name": contact_name}}] if contact_name else [],
             }
         }]
@@ -27,6 +32,10 @@ class TestWhatsappWebhook(HttpCase):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
         icp.set_param("pways_ai_callcenter.whatsapp_verify_token", "secret-verify-token")
+        # Explicit, not ambient - this is a shared dev DB, don't rely on whatever these
+        # happen to be set to from real testing elsewhere in the same DB.
+        icp.set_param("pways_ai_callcenter.enabled", "True")
+        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
 
     def _webhook_url(self):
         return "/pways/ai_callcenter/whatsapp/webhook"
@@ -113,6 +122,88 @@ class TestWhatsappWebhook(HttpCase):
             headers={"Content-Type": "application/json"},
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_duplicate_wamid_is_not_enqueued_twice(self):
+        payload = _text_message_payload("14155550500", "Retry me", wamid="wamid-123")
+        body = json.dumps(payload).encode("utf-8")
+        for _ in range(2):
+            response = self.url_open(
+                self._webhook_url(), data=body, headers={"Content-Type": "application/json"},
+            )
+            self.assertEqual(response.status_code, 200)
+        count = self.env["ai.callcenter.queue"].sudo().search_count([
+            ("whatsapp_message_id", "=", "wamid-123"),
+        ])
+        self.assertEqual(count, 1, "Meta's webhook retry must not create a second queue job")
+
+    def test_signature_verification_rejects_bad_signature_when_secret_configured(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.whatsapp_app_secret", "test-app-secret")
+        self.addCleanup(icp.set_param, "pways_ai_callcenter.whatsapp_app_secret", "")
+        payload = _text_message_payload("14155550600", "Should be rejected")
+        response = self.url_open(
+            self._webhook_url(),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-Hub-Signature-256": "sha256=wrongsignature",
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+        job = self.env["ai.callcenter.queue"].sudo().search([
+            ("channel_type", "=", "whatsapp"), ("body", "=", "Should be rejected"),
+        ], limit=1)
+        self.assertFalse(job, "message must not be processed when the signature is invalid")
+
+    def test_no_queue_job_when_ai_disabled(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.enabled", "False")
+        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "True")
+        payload = _text_message_payload("14155550800", "Should not be queued - AI off")
+        response = self.url_open(
+            self._webhook_url(),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 200, "webhook must still 200 - just skip enqueueing")
+        job = self.env["ai.callcenter.queue"].sudo().search([
+            ("channel_type", "=", "whatsapp"), ("body", "=", "Should not be queued - AI off"),
+        ], limit=1)
+        self.assertFalse(job)
+
+    def test_no_queue_job_when_whatsapp_channel_disabled(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "False")
+        self.addCleanup(icp.set_param, "pways_ai_callcenter.whatsapp_enabled", "True")
+        payload = _text_message_payload("14155550900", "Should not be queued - WA off")
+        response = self.url_open(
+            self._webhook_url(),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 200)
+        job = self.env["ai.callcenter.queue"].sudo().search([
+            ("channel_type", "=", "whatsapp"), ("body", "=", "Should not be queued - WA off"),
+        ], limit=1)
+        self.assertFalse(job)
+
+    def test_signature_verification_accepts_correct_signature(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.whatsapp_app_secret", "test-app-secret")
+        self.addCleanup(icp.set_param, "pways_ai_callcenter.whatsapp_app_secret", "")
+        payload = _text_message_payload("14155550700", "Should be accepted")
+        body = json.dumps(payload).encode("utf-8")
+        signature = "sha256=" + hmac.new(b"test-app-secret", body, hashlib.sha256).hexdigest()
+        response = self.url_open(
+            self._webhook_url(),
+            data=body,
+            headers={"Content-Type": "application/json", "X-Hub-Signature-256": signature},
+        )
+        self.assertEqual(response.status_code, 200)
+        job = self.env["ai.callcenter.queue"].sudo().search([
+            ("channel_type", "=", "whatsapp"), ("body", "=", "Should be accepted"),
+        ], limit=1)
+        self.assertTrue(job)
 
 
 @tagged("post_install", "-at_install")

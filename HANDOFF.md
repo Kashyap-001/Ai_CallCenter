@@ -1,96 +1,89 @@
 # HANDOFF — pways_ai_callcenter
 
-**Updated:** 2026-07-16, idle — no code changes yet this session. All 2026-07-15 work below still stands
-unchanged. This session so far: a `/start-work` was begun but interrupted before AC/DoD was captured (no repo
-existed yet — user chose "git init now" when asked, but init hasn't happened, no task/branch created), then the
-user pivoted to an exploratory question (see below). `/loop 30m` active — refreshes this file every 30 min or
-immediately once real work starts.
+**Updated:** 2026-07-20, idle — Phase 0 and Phase 1 both fully complete AND committed. Working tree clean.
+Waiting on user for next task. `/loop 30m` active, refreshes this file every 30 min or immediately once
+real work starts.
 
-## This session's exploratory discussion (no code changed)
-User asked whether there's a way to give the AI knowledge-base context **without a vector database** (follow-up
-to the 2026-07-15 self-hosted-embeddings discussion below). Verified against live code (not just memory) via an
-Explore agent — confirmed current state of `models/knowledge_chunk.py`, `knowledge_document.py`,
-`res_config_settings.py`, `ai_engine_prompt.py`, `data_access.py`/`ai_engine_llm.py`:
-- **Keyword scoring** (`ilike`+token overlap) — on by default, no vector DB, no external key.
-- **Embeddings+cosine similarity** (built 2026-07-15) — confirmed NOT pgvector, just a `Text` field storing
-  JSON, pure-Python cosine math. Off by default; needs a *separate* embeddings API key (`ai_cc_embedding_*`
-  settings) — this is the piece that has an external dependency, not the storage.
-- **LLM-as-judge reranking** (built 2026-07-15) — off by default (`ai_cc_knowledge_llm_rerank_enabled`), no
-  vector DB, no separate key, reuses the existing chat LLM. Recommended as the answer to "no vector DB" —
-  zero new infra/cost beyond one extra LLM call per message.
-- **Agentic tool-calling** (`search_customer_data`) — already on whenever any data-access config exists.
-- Proposed but **not built**: Postgres full-text search (`tsvector`/`to_tsquery`) as a native, zero-dependency
-  middle ground between keyword and embeddings — mentioned as the next cheapest option if LLM-reranking proves
-  insufficient.
-- **Left open, waiting on user**: whether to flip `ai_cc_knowledge_llm_rerank_enabled` on and verify live, or
-  go deeper on the full-text-search option first. Not yet decided.
+## ⚠️ Read this before trusting any "verified"/"tests passed" claim elsewhere in this project's history
+5 new test files created earlier this session were never added to `tests/__init__.py`, so Odoo's test
+loader silently never ran them for hours, across ~6 separate "fixed and verified" claims. Now fixed — see
+"This session's work" below and the ledger's top entry for full detail. **Always confirm a new test file
+appears in `tests/__init__.py` before trusting a "0 failed" result.**
 
-## Full session summary — every plan item done
-Plan file: `/home/kashyap/.claude/plans/so-what-i-want-tender-milner.md` (approved). Every item now complete:
+## Current branch/git state
+Branch: `task/20260716-escalation-confidence-fix`. **Working tree is clean — the Phase 1 batch that was
+"uncommitted" as of the last handoff has since been committed** (3 more commits landed since then).
+Commits so far, newest first:
+1. `e6d18d4` — roadmap/handoff doc updates for Phase 0+1 completion
+2. `ff2806e` — Phase 1: Quick Answer engine roadmap, all 10 items
+3. `913c34f` — test-registration gap fix + the real bugs it surfaced
+4. `37337c3` — roadmap reconciliation + handoff doc updates
+5. `4f21948` — Phase 0 completion (queue locking, WhatsApp enable check)
+6. `712ca75` — broken icon + missing base_setup dependency
+7. `1bf63a4` — 3 real bugs: data leak, false-positive keyword match, chatbot handoff error handling
+8. `199dc72` — escalation/confidence fix
+9. `cd15af8` — full-text search (own branch, `task/20260716-postgres-fulltext-knowledge-search`)
 
-- **Items 1+2** (catalog fix + live Odoo data): `Personal/Tasks/2026-07-15-catalog-fix-live-data-sources.md`
-- **Items 5+6** (knowledge tags + semantic search, no pgvector): `Personal/Tasks/2026-07-15-semantic-search-knowledge-structure.md`
-- **Item 7** (agentic tool-calling): `Personal/Tasks/2026-07-15-agentic-tool-calling.md`
-- **Bonus: LLM-as-judge reranking** (no separate embeddings key needed): `Personal/Tasks/2026-07-15-llm-reranking-knowledge-search.md`
-- **Items 3+4** (knowledge content + system prompt templates, filled with fictional test content
-  "Northwind Gadgets" per user request): `Personal/Tasks/2026-07-15-items-3-4-content-templates.md`
+Not yet merged to `main` — still on the task branch. No PR opened yet.
 
-All Status: Done, all with real regression test coverage, most with real live `opencode` API verification (not
-just mocks) — the active provider in this dev DB made genuine end-to-end checks cheap all session.
+## This session's work, roughly in order (all verified live, not just via tests)
 
-## Biggest finding this session: real content upload surfaced a genuine chunking bug
-Uploading real multi-section content for items 3+4 immediately exposed that `content_type="text"` knowledge
-documents never actually chunked by `## Heading` the way the module's own on-screen format help promises —
-they silently fell back to blind 2000-character-window slicing that mixes unrelated topics together. A
-10-section policy document collapsed into 2 diluted blobs. **Fixed**: new `_build_chunks_from_headings` in
-`knowledge_document.py`, one chunk per heading, falls back to the old behavior only for heading-less documents.
-Found *because* real content was uploaded and inspected — no existing test had caught this since all prior
-"text" content-type tests used short single-section documents where the bug was invisible.
+1. **Native Postgres full-text search** — committed. (Later discovered to have a real relevance bug, see
+   item 8 below — fixed same session, just not yet committed as part of this second fix.)
+2. **Roadmap reconciliation** — `IMPLEMENTATION_ROADMAP.md` rewritten with real per-item status.
+3. **Escalation/confidence bug fix** — committed.
+4. **3 real bugs**: anonymous-guest data leak (SECURITY), false-positive knowledge match ("check my
+   orders" hijacked by an unrelated Pricing chunk), chatbot handoff had no error handling. Committed.
+5. **Icon + base_setup dependency fixes**. Committed.
+6. **Phase 0 completion**: queue race condition (`FOR UPDATE SKIP LOCKED`), WhatsApp enable check.
+   Committed.
+7. **Phase 1 — all 10 items**, done at user's request ("1" → "fix all one by one"):
+   categories, rich-text replies (Html field, safe since delivery already strips to plain text),
+   configurable LLM timeout, answer cache (deliberately narrow — only `general_question`+`none`-action
+   replies, never customer-specific data), closing message, offline/business-hours message
+   (`resource.calendar`, added to manifest depends), promote-to-quick-answer, direct-lookup hard bypass
+   (deliberately narrow — only bare reference numbers), quick-reply chip buttons (new frontend JS,
+   `quick_reply_patch.js`/`.xml`), multi-language quick answers (`translate=True`).
+8. **CRITICAL: found and fixed the test-registration gap** (see warning above) — this surfaced 9 real
+   failures, most importantly a genuine full-text-search relevance bug live since commit #1: realistic
+   multi-word queries were silently failing because `plainto_tsquery` ANDs every word using Postgres's
+   own stopword list, not this module's custom one. Fixed by reusing `_tokenize_query` (OR-joined). Also
+   fixed: raw-SQL-doesn't-see-uncommitted-ORM-writes (added `flush_all()` in two places), a real
+   `set_param("", ...)` deletes-the-row footgun (added a proper enabled/disabled boolean instead of
+   relying on blank text), plus several test-only bugs (Odoo 19 field renames, `ir.ui.menu.search()` not
+   enforcing visibility, `TransactionCase` forbidding `cr.commit()`).
+9. **Deferred at user's request**: agent-facing chat view improvements (Phase 6 territory) — user flagged
+   the human support team's web chat view as "not optimal," confirmed this is a separate follow-up, not
+   part of Phase 1.
 
-**Second-order finding**: persisting that same real test content (deliberately not rolled back, so the user
-can browse/test it in the Odoo UI) broke 2 pre-existing tests that implicitly assumed a near-empty knowledge
-base. Fixed by isolating those tests (deactivate other active docs for the test's duration), not by removing
-the user's content — correct direction, since production systems accumulate real content over time and tests
-shouldn't be fragile to that. **Standing risk, not fully audited**: other `search_relevant`-calling tests could
-hit the same issue later as more content gets added — grep `search_relevant\|find_best_match\|find_qa_match`
-across `tests/*.py` if a mystery test failure shows up.
+Full technical detail on everything: `Development/Odoo/Mistakes/pways_ai_callcenter_ledger.md` (read the
+TOP entry first — the test-registration one — before any earlier entry).
 
-Both findings logged in full detail: `Development/Odoo/Mistakes/pways_ai_callcenter_ledger.md`.
+**Test suite progression**: 83 → 85 → 89 → 92 → 94 (all these counts were under-reporting due to the
+registration bug) → **126 real tests, 0 failed, 0 error(s)**, confirmed via a loop checking every
+`tests/*.py` file has a matching `__init__.py` import.
 
-## Current dev DB state
-- `pways_ai_callcenter.system_prompt` is set to the filled Northwind Gadgets system prompt (casual/upbeat
-  brand voice) — **not the module's original generic default** — if testing something unrelated to this
-  content, be aware the AI's persona has changed from earlier in the session.
-- Two real Knowledge Documents exist: "Northwind Gadgets — Company Policies" (10 chunks) and "Northwind
-  Gadgets — FAQ" (5 chunks).
-- Templates (both blank-placeholder originals and this filled example) live in the module at `templates/`.
+## Roadmap status
+**47 DONE / 28 PARTIAL / 73 MISSING of 148 items.** Phase 0 (Stability) and Phase 1 (Quick Answers) are
+both 100% complete. Full detail: `IMPLEMENTATION_ROADMAP.md`, vault memory
+`project_roadmap_reconciliation.md`.
 
-## Not yet done (unrelated, deferred from prior sessions)
-- LLM provider dispatch tests for Google Gemini specifically (no tool-calling, and no dedicated test coverage
-  at all) and queue/cron retry-logic tests.
-- Mocking the real LLM API calls in the pre-existing test suite (makes some test classes slow/costly).
-- Real-API embeddings verification for item 6 specifically, if a genuine embeddings-capable key ever becomes
-  available (opencode is chat-only, can't test that one item).
+## Not yet done (unrelated, deferred from prior sessions — still open)
+- LLM provider dispatch tests for Google Gemini specifically (no tool-calling, zero test coverage).
+- Mocking the real LLM API calls in the pre-existing test suite (some classes are slow/costly).
+- Real-API embeddings verification (blocked — this dev DB's only provider, `opencode`, is chat-only).
+- Agent-facing chat view improvements (Phase 6, explicitly deferred this session — ask user for specifics
+  on what feels "not optimal" before starting).
 
 ## Dev server
-Running on port 1900, confirmed 200 on `/web/login`.
-
-## Post-completion discussion: self-hosted embeddings explored, explicitly deferred
-After all 7 items shipped, user asked a series of "what if we allow external dependencies" questions about
-semantic search (local embedding model vs. API key, resource weight, how the vector DB fits into the pipeline).
-Fully answered — recommended stack if ever built: `fastembed` + `BAAI/bge-small-en-v1.5` (ONNX, avoids full
-PyTorch) for embedding generation, `pgvector` on the same Postgres instance (not a separate vector-DB service)
-for storage/search. Concrete resource numbers given: ~200-400MB install, ~200-500MB RAM, tens of ms per text on
-CPU, no GPU needed. **User confirmed twice: still exploring, not building this yet.** Full detail saved in two
-places for durability: the plan file's "Explicitly not recommended right now" section, and vault memory
-`session_ai_context_plan.md` (`/home/kashyap/.claude/projects/-home-kashyap-odoo-v19-pways-ai-callcenter/memory/`).
-
-Also saved to vault memory this session: a new `user_exploratory_style.md` memory documenting how the user
-likes concepts explained during exploratory (non-coding) discussion — concrete numbers, expect iterative
-follow-up questions, plain language, different mode from his default speed/terse coding preference.
+Running on port 1900, confirmed 200 on `/web/login`. Restarted many times this session — always ask
+before killing it; the user sometimes restarts it manually too. Watch out: one live-verification shell
+script this session briefly left `pways_ai_callcenter.enabled = False` in the DB before being caught and
+reset — always double check config state left behind by verification scripts before handing back control.
 
 ## Next
-All planned work is done and nothing is in-progress or blocked. Waiting for the user's direction — could be:
-real (non-test) company content to replace the Northwind placeholder, greenlighting the self-hosted embedding
-approach (would need a non-Odoo.sh deployment decision first), further testing/exploration of what's built, or
-something entirely new.
+1. **Merge/PR the task branch to `main`** — not done yet, everything is still sitting on
+   `task/20260716-escalation-confidence-fix`. Ask user before opening a PR or merging.
+2. **Agent chat view improvements** (Phase 6) — deferred, need to ask what specifically feels
+   non-optimal about the current support team web chat view before starting.
+3. After that: Phase 2+ of the roadmap, or the real deferred backlog above.

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+import hashlib
+import hmac
 import json
 import logging
 
@@ -23,6 +25,10 @@ class AICallcenterWhatsappWebhook(http.Controller):
         if request.httprequest.method == "GET":
             return self._verify_webhook(kwargs)
 
+        if not self._verify_signature(request.httprequest.data, request.httprequest.headers):
+            _logger.warning("AI Call Center: WhatsApp webhook signature verification failed")
+            return request.make_response("Invalid signature", status=403)
+
         try:
             payload = json.loads(request.httprequest.data.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
@@ -31,6 +37,21 @@ class AICallcenterWhatsappWebhook(http.Controller):
 
         self._process_webhook_payload(payload)
         return request.make_response("OK", status=200)
+
+    @log_controller_method
+    def _verify_signature(self, raw_body, headers):
+        """Verify Meta's X-Hub-Signature-256 header (HMAC-SHA256 over the raw body,
+        keyed by the app secret). Skips verification when no app secret is configured,
+        to stay backward compatible with installs that predate this check."""
+        icp = request.env["ir.config_parameter"].sudo()
+        app_secret = (icp.get_param("pways_ai_callcenter.whatsapp_app_secret") or "").strip()
+        if not app_secret:
+            return True
+        signature = headers.get("X-Hub-Signature-256", "")
+        if not signature.startswith("sha256="):
+            return False
+        expected = hmac.new(app_secret.encode(), raw_body, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(signature[len("sha256="):], expected)
 
     @log_controller_method
     def _verify_webhook(self, params):
@@ -43,7 +64,19 @@ class AICallcenterWhatsappWebhook(http.Controller):
         return request.make_response("Forbidden", status=403)
 
     @log_controller_method
+    def _ai_whatsapp_enabled(self):
+        icp = request.env["ir.config_parameter"].sudo()
+        enabled = icp.get_param("pways_ai_callcenter.enabled", "False") in ("True", "1")
+        whatsapp_enabled = icp.get_param("pways_ai_callcenter.whatsapp_enabled", "False") in ("True", "1")
+        return enabled and whatsapp_enabled
+
+    @log_controller_method
     def _process_webhook_payload(self, payload):
+        if not self._ai_whatsapp_enabled():
+            # Mirrors the Live Chat path (_pways_ai_should_handle_livechat), which already
+            # checks this before enqueueing — avoids creating partners/queue jobs for a
+            # feature that's currently switched off.
+            return
         for entry in payload.get("entry", []):
             for change in entry.get("changes", []):
                 value = change.get("value", {})
@@ -53,9 +86,15 @@ class AICallcenterWhatsappWebhook(http.Controller):
                     body = (message.get("text") or {}).get("body", "").strip()
                     if not body:
                         continue
+                    wamid = message.get("id")
+                    if wamid and request.env["ai.callcenter.queue"].sudo().search_count(
+                        [("whatsapp_message_id", "=", wamid)]
+                    ):
+                        # Meta retries webhook delivery on timeout/non-200 - already queued.
+                        continue
                     phone = message.get("from")
                     partner = self._find_or_create_partner(phone, value)
-                    self._enqueue_message(partner, body)
+                    self._enqueue_message(partner, body, wamid=wamid)
 
     @log_controller_method
     def _find_or_create_partner(self, phone, value):
@@ -76,12 +115,13 @@ class AICallcenterWhatsappWebhook(http.Controller):
         return Partner.create(vals)
 
     @log_controller_method
-    def _enqueue_message(self, partner, body):
+    def _enqueue_message(self, partner, body, wamid=None):
         request.env["ai.callcenter.queue"].sudo().create(
             {
                 "partner_id": partner.id if partner else False,
                 "channel_type": "whatsapp",
                 "body": body,
+                "whatsapp_message_id": wamid or False,
             }
         )
         cron = request.env.ref("pways_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)

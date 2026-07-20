@@ -48,10 +48,12 @@ the Odoo server.
     "license": "LGPL-3",
     "depends": [
         "base",
+        "base_setup",
         "mail",
         "im_livechat",
         "crm",
         "sale_management",
+        "resource",
     ],
     "data": [
         "security/ai_security.xml",

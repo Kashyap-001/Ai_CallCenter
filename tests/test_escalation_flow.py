@@ -112,3 +112,35 @@ class TestEscalationFlow(TransactionCase):
 
         conversation.invalidate_recordset()
         self.assertEqual(conversation.state, "escalated")
+
+    def test_missing_confidence_logs_warning_and_still_escalates(self):
+        # A real bug: the LLM's JSON response omitted "confidence" entirely for an
+        # otherwise-good action="none" reply. The safety net must still force an
+        # escalate (0.0 < threshold), but this must now be logged, not silent —
+        # see ai_engine.py's raw_confidence None check.
+        payload = _llm_payload(action="none", reply="Here's how I can help you.")
+        del payload["confidence"]
+
+        with self.assertLogs("odoo.addons.pways_ai_callcenter.models.ai_engine", level="WARNING") as cm:
+            with patch.object(type(self.engine), "_call_llm", return_value=(payload, None)):
+                self._process("what can you help me with?")
+        self.assertTrue(any("omitted 'confidence'" in line for line in cm.output))
+
+        conversation = self.env["ai.callcenter.conversation"].search(
+            [("partner_id", "=", self.partner.id)], limit=1
+        )
+        self.assertEqual(conversation.state, "escalated")
+
+    def test_present_confidence_does_not_warn(self):
+        with patch.object(
+            type(self.engine), "_call_llm",
+            return_value=(_llm_payload(action="none", confidence=0.9), None),
+        ):
+            # No assertLogs here on purpose — just confirm normal high-confidence
+            # replies don't escalate and don't need the warning path at all.
+            self._process("what are your hours?")
+
+        conversation = self.env["ai.callcenter.conversation"].search(
+            [("partner_id", "=", self.partner.id)], limit=1
+        )
+        self.assertEqual(conversation.state, "active")

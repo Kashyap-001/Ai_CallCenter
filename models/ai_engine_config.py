@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 """Configuration and settings loading for the AI engine."""
+from datetime import timedelta
+
+import pytz
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.tools import config as odoo_config
@@ -39,6 +43,40 @@ class AICallcenterEngine(models.AbstractModel):
             "llm_provider_id": False,
             "llm_provider_name": "",
         }
+
+    def _get_business_calendar(self, icp):
+        calendar_id = icp.get_param("pways_ai_callcenter.business_calendar_id")
+        if not calendar_id:
+            return self.env["resource.calendar"].browse()
+        return self.env["resource.calendar"].sudo().browse(int(calendar_id)).exists()
+
+    def _is_within_business_hours(self, calendar):
+        """True when right now falls inside the given resource.calendar's working hours.
+        No calendar configured = always "open" (the AI itself is always available; this
+        check only gates the one-time offline notice about human agents)."""
+        if not calendar:
+            return True
+        now_utc = pytz.UTC.localize(fields.Datetime.now())
+        intervals = calendar._attendance_intervals_batch(
+            now_utc - timedelta(minutes=1), now_utc + timedelta(minutes=1)
+        )[False]
+        return any(start <= now_utc <= stop for start, stop, _dummy in intervals)
+
+    def _maybe_send_offline_notice(self, channel, channel_type, config):
+        """Post the offline/away message once, when a brand-new conversation starts
+        outside the configured business hours calendar."""
+        calendar = config.get("business_calendar")
+        offline_message = (config.get("offline_message") or "").strip()
+        if not calendar or not offline_message or self._is_within_business_hours(calendar):
+            return
+        if channel and channel_type == "livechat":
+            author = channel.livechat_operator_id
+            channel.sudo().message_post(
+                body=offline_message,
+                message_type="comment",
+                subtype_xmlid="mail.mt_comment",
+                author_id=author.id if author else False,
+            )
 
     def _resolve_company_language(self, company=None):
         company = company or self.env.company
@@ -154,6 +192,18 @@ class AICallcenterEngine(models.AbstractModel):
             "data_access_enabled": icp.get_param(
                 "pways_ai_callcenter.data_access_enabled", "True"
             ) in ("True", "1", True),
+            "llm_timeout": int(icp.get_param("pways_ai_callcenter.llm_timeout", 30) or 30),
+            "answer_cache_enabled": icp.get_param(
+                "pways_ai_callcenter.answer_cache_enabled", "False"
+            ) in ("True", "1", True),
+            "answer_cache_ttl_hours": int(
+                icp.get_param("pways_ai_callcenter.answer_cache_ttl_hours", 24) or 24
+            ),
+            "business_calendar": self._get_business_calendar(icp),
+            "offline_message": icp.get_param(
+                "pways_ai_callcenter.offline_message",
+                "Our team is currently offline, but I'm still here and happy to help!",
+            ),
             "company_lang_code": lang_code,
             "company_lang_name": lang_name,
         }

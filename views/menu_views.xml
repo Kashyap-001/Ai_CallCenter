@@ -1,28 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <menuitem id="menu_ai_callcenter_root" name="AI Call Center" sequence="85" web_icon="pways_ai_callcenter,static/description/icon.png"/>
+    <menuitem id="menu_ai_callcenter_root" name="AI Call Center" sequence="85"
+              web_icon="pways_ai_callcenter,static/description/icon.png"
+              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_ai_conversation" name="Conversations" parent="menu_ai_callcenter_root"
-              action="action_ai_conversation" sequence="10"/>
+              action="action_ai_conversation" sequence="10"
+              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_failure_logs" name="Failure Logs" parent="menu_ai_callcenter_root"
               action="action_failure_log" sequence="18" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_ai_queue" name="Message Queue" parent="menu_ai_callcenter_root"
-              action="action_ai_queue" sequence="15"/>
+              action="action_ai_queue" sequence="15"
+              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_ai_generated_quotations" name="AI Quotations" parent="menu_ai_callcenter_root"
-              action="view_ai_generated_quotations_tree" sequence="20"/>
+              action="view_ai_generated_quotations_tree" sequence="20"
+              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_ai_generated_tickets" name="AI Tickets" parent="menu_ai_callcenter_root"
-              action="action_ai_generated_tickets" sequence="30"/>
+              action="action_ai_generated_tickets" sequence="30"
+              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_support_tickets" name="Support Tickets" parent="menu_ai_callcenter_root"
-              action="action_support_ticket" sequence="35"/>
+              action="action_support_ticket" sequence="35"
+              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_ai_test_wizard" name="Test the AI Agent" parent="menu_ai_callcenter_root"
-              action="action_ai_test_wizard" sequence="40"/>
+              action="action_ai_test_wizard" sequence="40"
+              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
 
-    <menuitem id="menu_ai_callcenter_config" name="Configuration" parent="menu_ai_callcenter_root" sequence="90"/>
+    <menuitem id="menu_ai_callcenter_config" name="Configuration" parent="menu_ai_callcenter_root" sequence="90"
+              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_support_teams" name="Support Teams" parent="menu_ai_callcenter_config"
               action="action_support_team" sequence="5" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_llm_providers" name="LLM Providers" parent="menu_ai_callcenter_config"

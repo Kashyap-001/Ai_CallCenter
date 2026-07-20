@@ -60,10 +60,45 @@ class AICallcenterQueue(models.Model):
         string="Retries", default=0,
         help="Number of times processing was attempted after failures.",
     )
+    whatsapp_message_id = fields.Char(
+        string="WhatsApp Message ID", index=True,
+        help="Meta's wamid for this inbound message, used to detect and skip webhook "
+             "retries so the same customer message is never processed twice.",
+    )
+
+    def _claim_pending_jobs(self, batch_size):
+        """Atomically claim a batch of pending jobs and flip them to 'processing'.
+
+        Uses SELECT ... FOR UPDATE SKIP LOCKED so two concurrent cron runs (e.g. the
+        scheduled cron overlapping with an immediate _trigger() from a fresh inbound
+        message) can never both grab the same job — the second run's query simply skips
+        any row already locked by the first, instead of racing to double-process it.
+        Commits right after the claim so the row lock is released immediately, before
+        the (potentially slow) LLM calls in the processing loop below.
+        """
+        # Raw SQL bypasses the ORM's write cache - flush first so a job just created
+        # via the ORM moments earlier in this same transaction is visible here.
+        self.env.flush_all()
+        self.env.cr.execute(
+            """
+            SELECT id FROM ai_callcenter_queue
+            WHERE state = 'pending'
+            ORDER BY create_date ASC
+            LIMIT %s
+            FOR UPDATE SKIP LOCKED
+            """,
+            (batch_size,),
+        )
+        jobs = self.browse([row[0] for row in self.env.cr.fetchall()])
+        if jobs:
+            jobs.write({"state": "processing"})
+            if not odoo_config["test_enable"]:
+                self.env.cr.commit()
+        return jobs
 
     def _cron_process_queue(self, batch_size=20, max_retries=1):
         """Drain pending jobs. On failure, immediately hand off to a human — never block chat."""
-        jobs = self.search([("state", "=", "pending")], limit=batch_size, order="create_date asc")
+        jobs = self._claim_pending_jobs(batch_size)
         _logger.info(
             "AI Call Center queue: processing %s pending job(s) (batch_size=%s)",
             len(jobs),
@@ -71,9 +106,7 @@ class AICallcenterQueue(models.Model):
         )
         engine = self.env["ai.callcenter.engine"]
         for job in jobs:
-            job.write({"state": "processing"})
-            if not odoo_config["test_enable"]:
-                self.env.cr.commit()
+            # Already flipped to 'processing' and committed by _claim_pending_jobs.
             try:
                 engine.process_incoming_message(
                     job.partner_id, job.channel_id, job.channel_type, job.body, queue=job

@@ -46,6 +46,10 @@
                                     <field name="ai_cc_confidence_threshold" class="col-lg-9"/>
                                 </div>
                                 <div class="text-muted">Below this confidence, the AI escalates to a human.</div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_llm_timeout" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_llm_timeout" class="col-lg-9"/>
+                                </div>
                                 <div class="mt8">
                                     <label for="ai_cc_auto_create_quote"/>
                                     <field name="ai_cc_auto_create_quote"/>
@@ -153,6 +157,18 @@
                                     <strong>AI Call Center → Configuration → Quick Answers</strong>.
                                 </div>
                                 <div class="mt16">
+                                    <label for="ai_cc_answer_cache_enabled"/>
+                                    <field name="ai_cc_answer_cache_enabled"/>
+                                </div>
+                                <div class="text-muted mt8" invisible="not ai_cc_answer_cache_enabled">
+                                    Only caches generic questions with no customer-specific data —
+                                    never order/ticket/account replies.
+                                </div>
+                                <div class="row mt8" invisible="not ai_cc_answer_cache_enabled">
+                                    <label for="ai_cc_answer_cache_ttl_hours" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_answer_cache_ttl_hours" class="col-lg-9"/>
+                                </div>
+                                <div class="mt16">
                                     <label for="ai_cc_livechat_typing_enabled"/>
                                     <field name="ai_cc_livechat_typing_enabled"/>
                                 </div>
@@ -203,6 +219,18 @@
                                 </div>
                                 <label for="ai_cc_failure_handoff_message" class="mt16"/>
                                 <field name="ai_cc_failure_handoff_message" widget="text" class="w-100"/>
+                                <div class="mt16">
+                                    <label for="ai_cc_closing_message_enabled"/>
+                                    <field name="ai_cc_closing_message_enabled"/>
+                                </div>
+                                <field name="ai_cc_closing_message" widget="text" class="w-100 mt8"
+                                       invisible="not ai_cc_closing_message_enabled"/>
+                                <div class="row mt16">
+                                    <label for="ai_cc_business_calendar_id" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_business_calendar_id" class="col-lg-9"/>
+                                </div>
+                                <label for="ai_cc_offline_message" class="mt8" invisible="not ai_cc_business_calendar_id"/>
+                                <field name="ai_cc_offline_message" widget="text" class="w-100" invisible="not ai_cc_business_calendar_id"/>
                                 <div class="mt8">
                                     <label for="ai_cc_failure_forward_operator"/>
                                     <field name="ai_cc_failure_forward_operator"/>
@@ -239,6 +267,10 @@
                                 <div class="row">
                                     <label for="ai_cc_whatsapp_verify_token" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_whatsapp_verify_token" class="col-lg-9" password="True"/>
+                                </div>
+                                <div class="row">
+                                    <label for="ai_cc_whatsapp_app_secret" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_whatsapp_app_secret" class="col-lg-9" password="True"/>
                                 </div>
                                 <div class="row mt8">
                                     <label for="ai_cc_whatsapp_reengagement_template" class="col-lg-3 o_light_label"/>

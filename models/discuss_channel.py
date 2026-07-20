@@ -40,8 +40,11 @@ class DiscussChannel(models.Model):
             channel.ai_cc_typewriter_ms = ms
 
     def _get_message_create_valid_field_names(self):
-        """Allow AI engine to mark typewriter replies at message creation time."""
-        return super()._get_message_create_valid_field_names() | {"ai_cc_typewriter"}
+        """Allow AI engine to mark typewriter replies and quick-reply chips at message
+        creation time."""
+        return super()._get_message_create_valid_field_names() | {
+            "ai_cc_typewriter", "ai_cc_quick_replies",
+        }
 
     def message_post(self, *, message_type="notification", partner_ids=None, **kwargs):
         message = super().message_post(
@@ -156,19 +159,42 @@ class DiscussChannel(models.Model):
         ).bus_send()
 
     def _pways_forward_ai_assistant(self, chatbot_script_step):
-        """Hand off from the scripted chatbot to the PWays AI agent."""
+        """Hand off from the scripted chatbot to the PWays AI agent.
+
+        Unlike the main AI-reply path (``_pways_ai_maybe_reply``), this used to have no
+        failure safety net at all — an exception here would surface as a bare JSON-RPC
+        error with nothing logged, leaving the customer stuck on the menu with no
+        explanation. Mirrors the same log-and-handoff pattern the rest of the module uses.
+        """
         self.ensure_one()
-        handoff_html = (
-            chatbot_script_step.message
-            or "I'm your AI assistant. Ask me anything — I can help with products, "
-               "orders, and support questions."
-        )
-        message = self._chatbot_post_message(
-            chatbot_script_step.chatbot_script_id,
-            handoff_html,
-        )
-        self._pways_activate_ai_mode()
-        return message
+        try:
+            handoff_html = (
+                chatbot_script_step.message
+                or "I'm your AI assistant. Ask me anything — I can help with products, "
+                   "orders, and support questions."
+            )
+            message = self._chatbot_post_message(
+                chatbot_script_step.chatbot_script_id,
+                handoff_html,
+            )
+            self._pways_activate_ai_mode()
+            return message
+        except Exception as exc:
+            _logger.exception(
+                "AI Call Center: forward_ai handoff failed on channel %s", self.id
+            )
+            self.env["ai.callcenter.engine"].sudo()._log_failure(
+                "other",
+                str(exc),
+                channel=self,
+                channel_type="livechat",
+                technical_detail="_pways_forward_ai_assistant raised while processing the "
+                                  "forward_ai chatbot step.",
+            )
+            return self.sudo()._pways_handoff_to_human_agent(
+                "I'm sorry — I ran into a problem connecting you with our AI assistant. "
+                "Let me get a team member for you instead.",
+            )
 
     def _pways_ai_deactivate(self):
         self.write({"ai_cc_active": False})

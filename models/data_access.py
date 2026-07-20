@@ -209,6 +209,11 @@ class AICallcenterDataAccess(models.Model):
         self.ensure_one()
         if not self.model_name or self.model_name not in self.env:
             return ""
+        if self.partner_field and not partner:
+            # This data source is customer-scoped by design, but there is no identified
+            # customer (e.g. an anonymous Live Chat guest) — never fall back to an
+            # unscoped search across every customer's records.
+            return ""
         Model = self.env[self.model_name].sudo()
         limit = max(1, min(int(self.search_limit or 5), 20))
         records = Model.search(self._build_search_domain(partner, body_text), limit=limit, order="id desc")

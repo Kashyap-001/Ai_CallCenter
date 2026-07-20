@@ -14,9 +14,13 @@ The engine is split across focused modules (all extend ``ai.callcenter.engine``)
 - ``ai_engine_handlers.py`` — quick answers and knowledge direct replies
 - ``ai_engine_whatsapp.py`` — WhatsApp delivery
 """
+import logging
+
 from odoo import _, api, fields, models
 
 from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+_logger = logging.getLogger(__name__)
 
 class AICallcenterEngine(models.AbstractModel):
     """Stateless helper model - the actual brains of the AI agent.
@@ -47,6 +51,8 @@ class AICallcenterEngine(models.AbstractModel):
             return False
 
         conversation = self._get_or_create_conversation(partner, channel, channel_type)
+        if not conversation.message_ids:
+            self._maybe_send_offline_notice(channel, channel_type, config)
         if conversation.state == "escalated":
             if (
                 channel_type == "livechat"
@@ -144,6 +150,32 @@ class AICallcenterEngine(models.AbstractModel):
                 awaiting_llm_reply = False
                 return knowledge_reply
 
+            lookup_reply = self._handle_direct_lookup(
+                conversation,
+                partner,
+                channel,
+                channel_type,
+                body,
+                config,
+                typing_already_visible=livechat_thinking,
+            )
+            if lookup_reply:
+                awaiting_llm_reply = False
+                return lookup_reply
+
+            cached_reply = self._handle_answer_cache(
+                conversation,
+                partner,
+                channel,
+                channel_type,
+                body,
+                config,
+                typing_already_visible=livechat_thinking,
+            )
+            if cached_reply:
+                awaiting_llm_reply = False
+                return cached_reply
+
             self._send_instant_ack(channel, channel_type, config)
 
             system_prompt = self._build_system_prompt(config, body, partner)
@@ -175,7 +207,14 @@ class AICallcenterEngine(models.AbstractModel):
             config,
         )
         action = ai_data.get("action") or "none"
-        confidence = float(ai_data.get("confidence") or 0)
+        raw_confidence = ai_data.get("confidence")
+        if raw_confidence is None:
+            _logger.warning(
+                "AI Call Center: LLM response omitted 'confidence' field (intent=%s, action=%s) — "
+                "defaulting to 0.0, which will force an escalate below the confidence threshold.",
+                ai_data.get("intent"), action,
+            )
+        confidence = float(raw_confidence or 0)
 
         conversation.write(
             {
@@ -247,6 +286,18 @@ class AICallcenterEngine(models.AbstractModel):
                 "action_taken": action_taken,
             }
         )
+
+        if (
+            config.get("answer_cache_enabled")
+            and action_taken == "none"
+            and ai_data.get("intent") == "general_question"
+        ):
+            # Only cache genuinely generic replies (no side effect, no customer-specific
+            # data source) - never order/ticket/account-specific answers, so the cache can
+            # never serve one customer's personal data back to a different customer.
+            self.env["ai.callcenter.answer.cache"].sudo().store(
+                body, channel_type, reply, company_id=self.env.company.id
+            )
 
         if channel:
             self._deliver_reply(
