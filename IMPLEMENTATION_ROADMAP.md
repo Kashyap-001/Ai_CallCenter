@@ -4,20 +4,20 @@
 **Not** tied to insurance, banking, or any single vertical.
 
 **Current module version:** 19.0.2.2.0  
-**Last updated:** 2026-07-20 (Phase 6 batch — see below)
+**Last updated:** 2026-07-20 (Phase 7 batch — see below)
 
 ---
 
-## Reconciliation status (2026-07-16, Phase 2+3+4+5+6 items updated 2026-07-20)
+## Reconciliation status (2026-07-16, Phase 2+3+4+5+6+7 items updated 2026-07-20)
 
 Every item below was checked against the actual code, not assumed from this doc's prior (2026-07-09, never-updated) state. Legend: ✅ DONE · 🟡 PARTIAL · ⬜ MISSING.
 
-**Totals: 73 DONE / 15 PARTIAL / 60 MISSING of 148 tracked items, updated 2026-07-20.
+**Totals: 77 DONE / 14 PARTIAL / 57 MISSING of 148 tracked items, updated 2026-07-20.
 Phase 0 (12/12), Phase 1 (15/15), Phase 2 (6/8, 2 missing by deliberate design), Phase 3 (12/13, only 3.6
-deferred), Phase 4 (9/10, only 4.7 deferred), Phase 5 (3/10 contained items — the other 7 are each a
-brand-new channel/subsystem), and Phase 6 (5/10 contained items — 6.1/6.2/6.3/6.7/6.9; the other 5 are
-either speculative, need real-time/frontend work, or already adequately covered) are now resolved to the
-extent this session covered.**
+deferred), Phase 4 (9/10, only 4.7 deferred), Phase 5 (3/10 contained items), Phase 6 (5/10 contained
+items), and Phase 7 (5/10 contained items — 7.1/7.3/7.4/7.6/7.10; 7.9 can't be built in this environment
+at all, the other 4 are speculative or bigger subsystems) are now resolved to the extent this session
+covered.**
 
 Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/pivot views anywhere in the module. **Phase 11 (Security/compliance) is 100% missing** — no row-level `ir.rule` records, no PII redaction, no encrypted secrets, no data retention. **Phase 6 (Agent workspace)** is almost entirely missing — no dashboard, no takeover action, no SLA timers. Biggest pleasant surprise: **Phase 12.3 (MCP/tool-calling)** is done and *more* capable than the roadmap envisioned — real agentic tool-calling for 6 of 7 LLM providers, not a stub.
 
@@ -308,16 +308,16 @@ Customer message
 
 | # | Status | Feature | Description | Applies to |
 |---|---|---------|-------------|------------|
-| 7.1 | 🟡 PARTIAL — `category` is a plain `Char` (free text), not an admin-managed list | **Ticket categories (configurable)** | Admin-defined list | All |
-| 7.2 | ⬜ MISSING | **SLA policies** | First response / resolution targets | Support |
-| 7.3 | ✅ DONE — `support_ticket.py:ai_conversation_id` + `ai_generated` flag + ribbon | **Ticket ↔ conversation link** | Bi-directional smart buttons | All |
-| 7.4 | ⬜ MISSING — no cron found | **Auto-close resolved tickets** | After N days no customer reply | All |
-| 7.5 | ⬜ MISSING | **Lead scoring from chat** | AI assigns CRM score / tags | Sales |
-| 7.6 | ⬜ MISSING | **Opportunity stages from intent** | Map intent → CRM stage | B2B |
-| 7.7 | 🟡 PARTIAL — single `quote_approval_limit` threshold, not multi-step approval | **Quote approval workflow** | Extend with multi-step approval | B2B |
-| 7.8 | ⬜ MISSING | **Link to project tasks** | `project` integration | Services |
-| 7.9 | ⬜ MISSING | **Subscription / contract context** | `sale_subscription` renewal questions | SaaS |
-| 7.10 | ⬜ MISSING — no AI-conversations widget on `res.partner` form | **Partner 360 view** | All AI conversations on partner form | All |
+| 7.1 | ✅ DONE (2026-07-20) — new `ai.callcenter.support.category` model (admin-managed list). The AI's own free-text `category` field is kept unchanged and unconstrained (renamed "Category (AI text)") — the AI's wording never has to match a curated list for ticket creation to succeed; `category_id` is a separate, optional, manually-set field for real reporting/classification | **Ticket categories (configurable)** | Admin-defined list | All |
+| 7.2 | ⬜ MISSING (deferred 2026-07-20) — a real subsystem (policy model + first-response/resolution timestamp tracking + breach detection), user chose the 4 contained items only for this pass | **SLA policies** | First response / resolution targets | Support |
+| 7.3 | ✅ DONE — `support_ticket.py:ai_conversation_id` + `ai_generated` flag + ribbon. Re-verified 2026-07-20: genuinely bi-directional (`conversation.ticket_ids` reverse o2m confirmed) | **Ticket ↔ conversation link** | Bi-directional smart buttons | All |
+| 7.4 | ✅ DONE (2026-07-20) — new `_cron_auto_close_stale_tickets()`, `ai_cc_ticket_auto_close_days` setting (0=disabled). Uses `write_date` as the staleness signal — this module doesn't model a dedicated "customer replied to ticket" event (customers interact with the AI conversation, not the ticket record) | **Auto-close resolved tickets** | After N days no customer reply | All |
+| 7.5 | ⬜ MISSING (deferred 2026-07-20) — would require changing the AI's core structured-JSON response schema (a new field the LLM must always populate), a bigger design decision than the other 3 contained items | **Lead scoring from chat** | AI assigns CRM score / tags | Sales |
+| 7.6 | ✅ DONE (2026-07-20) — new `crm.stage.ai_cc_intent_keys` (mirrors the Phase 3.7 `support.team.intent_keys` pattern exactly), `resolve_stage_for_intent()`. **Found and fixed a real bug while building this**: `data_access.execute_create`'s `llm_vals` gets filtered through `create_field_names`, which was silently dropping Phase 3.7's own `team_id` routing too when going through the generic data-access path (only worked via the hardcoded `_create_ticket` fallback) — added a proper `extra_vals` parameter that bypasses the LLM-facing whitelist for trusted server-computed values, fixed both 3.7 and 7.6 together | **Opportunity stages from intent** | Map intent → CRM stage | B2B |
+| 7.7 | 🟡 PARTIAL (deferred 2026-07-20) — speculative, no stated need for multi-step approval beyond the existing single threshold | **Quote approval workflow** | Extend with multi-step approval | B2B |
+| 7.8 | ⬜ MISSING (deferred 2026-07-20) — `project` module IS available in this install (verified), buildable as an optional integration, but user chose the 4 contained items only for this pass | **Link to project tasks** | `project` integration | Services |
+| 7.9 | ⬜ MISSING (not installable here) — `sale_subscription` doesn't exist anywhere in this Odoo 19 build (checked `addons/`, no such module) — can't be built or tested in this environment at all, not just deferred | **Subscription / contract context** | `sale_subscription` renewal questions | SaaS |
+| 7.10 | ✅ DONE (2026-07-20) — new smart button on the `res.partner` form (`ai_cc_conversation_count` + `action_view_ai_cc_conversations`), standard `oe_stat_button` pattern inheriting `base.view_partner_form` | **Partner 360 view** | All AI conversations on partner form | All |
 
 ---
 

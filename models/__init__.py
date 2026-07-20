@@ -25,9 +25,12 @@ from . import answer_cache
 from . import chatbot_script_step
 from . import discuss_channel
 from . import im_livechat_channel
+from . import res_partner
 from . import rating_rating
 from . import crm_lead
+from . import crm_stage
 from . import sale_order
+from . import support_category
 from . import support_stage
 from . import support_team
 from . import support_ticket

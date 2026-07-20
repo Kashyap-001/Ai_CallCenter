@@ -20,4 +20,14 @@
         <field name="interval_type">days</field>
         <field name="active">True</field>
     </record>
+
+    <record id="ir_cron_ai_auto_close_stale_tickets" model="ir.cron">
+        <field name="name">AI Call Center: Auto-close stale tickets</field>
+        <field name="model_id" ref="model_ai_callcenter_support_ticket"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_auto_close_stale_tickets()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active">True</field>
+    </record>
 </odoo>

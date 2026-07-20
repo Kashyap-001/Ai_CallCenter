@@ -240,7 +240,7 @@ class AICallcenterDataAccess(models.Model):
             return self.env.company.id
         return token
 
-    def _build_create_vals(self, partner, conversation, llm_vals):
+    def _build_create_vals(self, partner, conversation, llm_vals, extra_vals=None):
         self.ensure_one()
         Model = self.env[self.model_name].sudo()
         vals = {}
@@ -270,14 +270,20 @@ class AICallcenterDataAccess(models.Model):
         if company_field and company_field in Model._fields:
             vals.setdefault(company_field, self.env.company.id)
 
+        # Trusted, server-computed values (e.g. intent-based team/stage routing) - not
+        # LLM-supplied, so not subject to the create_field_names whitelist above.
+        for key, value in (extra_vals or {}).items():
+            if key in Model._fields:
+                vals.setdefault(key, value)
+
         return vals
 
-    def execute_create(self, partner, conversation, llm_vals):
+    def execute_create(self, partner, conversation, llm_vals, extra_vals=None):
         self.ensure_one()
         if self.access_mode != "read_create" or not self.model_name:
             return self.env[self.model_name]
         Model = self.env[self.model_name].sudo()
-        vals = self._build_create_vals(partner, conversation, llm_vals)
+        vals = self._build_create_vals(partner, conversation, llm_vals, extra_vals=extra_vals)
         if not vals:
             return Model
         return Model.create(vals)

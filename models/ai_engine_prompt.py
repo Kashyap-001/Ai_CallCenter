@@ -174,6 +174,10 @@ class AICallcenterEngine(models.AbstractModel):
                 create_vals.setdefault("priority", priority)
             create_vals.setdefault("category", ai_data.get("ticket_category") or "")
 
+        # Trusted, server-computed routing - kept separate from create_vals (LLM-supplied,
+        # filtered through create_field_names) since these must never be subject to that
+        # whitelist or freely settable by the AI's own output.
+        extra_vals = {}
         if access.model_name == "ai.callcenter.support.ticket":
             team = self.env["ai.callcenter.support.team"].sudo().resolve_team_for_intent(
                 ai_data.get("intent"),
@@ -181,9 +185,13 @@ class AICallcenterEngine(models.AbstractModel):
                 fallback_team_id=config.get("support_team_id"),
             )
             if team:
-                create_vals.setdefault("team_id", team.id)
+                extra_vals["team_id"] = team.id
+        elif access.model_name == "crm.lead":
+            stage = self.env["crm.stage"].sudo().resolve_stage_for_intent(ai_data.get("intent"))
+            if stage:
+                extra_vals["stage_id"] = stage.id
 
-        return access.execute_create(partner, conversation, create_vals)
+        return access.execute_create(partner, conversation, create_vals, extra_vals=extra_vals)
 
     def _rerank_chunks_with_llm(self, chunks, query, config, limit):
         """LLM-as-judge reranking: ask the already-configured chat LLM to pick the most

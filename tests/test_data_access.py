@@ -50,6 +50,39 @@ class TestDataAccess(TransactionCase):
         )
         self.assertTrue(ticket)
         self.assertEqual(ticket.partner_id, self.customer)
+
+    def test_extra_vals_bypasses_create_field_names_whitelist(self):
+        """Real bug found 2026-07-20: execute_create's llm_vals is filtered through
+        create_field_names, silently dropping trusted server-computed values (e.g.
+        intent-based team/stage routing) that were never meant to be LLM-writable."""
+        access = self.access_model.search([
+            ("create_action_key", "=", "create_ticket"),
+        ], limit=1)
+        team = self.env["ai.callcenter.support.team"].create({"name": "Extra Vals Test Team"})
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": self.customer.id, "channel_type": "livechat",
+        })
+        ticket = access.execute_create(
+            self.customer, conversation,
+            {"name": "Test", "description": "Test"},
+            extra_vals={"team_id": team.id},
+        )
+        self.assertEqual(ticket.team_id, team)
+
+    def test_llm_vals_still_filtered_when_extra_vals_present(self):
+        """extra_vals must not accidentally widen what the LLM itself can set."""
+        access = self.access_model.search([
+            ("create_action_key", "=", "create_ticket"),
+        ], limit=1)
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": self.customer.id, "channel_type": "livechat",
+        })
+        ticket = access.execute_create(
+            self.customer, conversation,
+            {"name": "Test", "ai_generated": False},  # ai_generated not in create_field_names
+            extra_vals={},
+        )
+        self.assertTrue(ticket.ai_generated)  # create_defaults still wins, LLM couldn't override it
         self.assertTrue(ticket.ai_generated)
 
     def test_create_lead_via_data_access(self):

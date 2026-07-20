@@ -373,6 +373,13 @@ class ResConfigSettings(models.TransientModel):
              "entirely outside those hours and hands off to a human instead — rather than "
              "the default of the AI still answering with just an offline notice.",
     )
+    ai_cc_ticket_auto_close_days = fields.Integer(
+        string="Auto-close Stale Tickets After (days)",
+        default=0,
+        config_parameter="pways_ai_callcenter.ticket_auto_close_days",
+        help="Automatically move a ticket to its team's closing stage after this many "
+             "days with no activity. 0 = disabled.",
+    )
     ai_cc_failure_forward_operator = fields.Boolean(
         string="Forward Live Chat to Agent on Failure",
         default=True,

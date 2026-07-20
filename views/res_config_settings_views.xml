@@ -276,6 +276,11 @@
                                     <label for="ai_cc_failure_forward_operator"/>
                                     <field name="ai_cc_failure_forward_operator"/>
                                 </div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_ticket_auto_close_days" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_ticket_auto_close_days" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted">0 = disabled. Moves a stale ticket to its team's closing stage.</div>
                                 <div class="text-muted mt8">
                                     Used when the AI cannot answer. The customer is told a representative
                                     is joining and the Live Chat session stays open.

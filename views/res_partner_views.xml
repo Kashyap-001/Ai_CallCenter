@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_ai_cc" model="ir.ui.view">
+        <field name="name">res.partner.form.ai.cc</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <button class="oe_stat_button" type="object" name="action_view_ai_cc_conversations"
+                        icon="fa-comments" invisible="not ai_cc_conversation_count"
+                        groups="pways_ai_callcenter.group_ai_callcenter_user">
+                    <field name="ai_cc_conversation_count" widget="statinfo" string="AI Conversations"/>
+                </button>
+            </div>
+        </field>
+    </record>
+</odoo>

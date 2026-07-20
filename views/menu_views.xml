@@ -38,6 +38,8 @@
               groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_support_teams" name="Support Teams" parent="menu_ai_callcenter_config"
               action="action_support_team" sequence="5" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+    <menuitem id="menu_support_categories" name="Ticket Categories" parent="menu_ai_callcenter_config"
+              action="action_support_category" sequence="6" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_llm_providers" name="LLM Providers" parent="menu_ai_callcenter_config"
               action="action_llm_provider" sequence="7" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_quick_answers" name="Quick Answers" parent="menu_ai_callcenter_config"
