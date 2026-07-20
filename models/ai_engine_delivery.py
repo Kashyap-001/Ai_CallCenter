@@ -106,7 +106,7 @@ class AICallcenterEngine(models.AbstractModel):
         ack = self._format_chat_reply(config.get("instant_ack_text") or "", config)
         if not ack:
             return
-        author = channel.livechat_operator_id if channel.livechat_operator_id else False
+        author = channel._pways_ai_author_partner()
         channel.sudo().message_post(
             body=ack,
             message_type="comment",

@@ -70,7 +70,7 @@ class AICallcenterEngine(models.AbstractModel):
         if not calendar or not offline_message or self._is_within_business_hours(calendar):
             return
         if channel and channel_type == "livechat":
-            author = channel.livechat_operator_id
+            author = channel._pways_ai_author_partner()
             channel.sudo().message_post(
                 body=offline_message,
                 message_type="comment",
@@ -117,11 +117,22 @@ class AICallcenterEngine(models.AbstractModel):
         config = {
             "enabled": icp.get_param("pways_ai_callcenter.enabled", "False") in ("True", "1", True),
             "system_prompt": icp.get_param("pways_ai_callcenter.system_prompt", ""),
+            "livechat_persona": icp.get_param("pways_ai_callcenter.livechat_persona", ""),
+            "whatsapp_persona": icp.get_param("pways_ai_callcenter.whatsapp_persona", ""),
             "confidence_threshold": float(icp.get_param("pways_ai_callcenter.confidence_threshold", 0.55) or 0.55),
             "auto_create_quote": icp.get_param("pways_ai_callcenter.auto_create_quote", "True") in ("True", "1", True),
             "auto_create_ticket": icp.get_param("pways_ai_callcenter.auto_create_ticket", "True") in ("True", "1", True),
             "quote_approval_limit": float(icp.get_param("pways_ai_callcenter.quote_approval_limit", 0.0) or 0.0),
             "support_team_id": icp.get_param("pways_ai_callcenter.support_team_id"),
+            "daily_api_call_limit": int(
+                icp.get_param("pways_ai_callcenter.daily_api_call_limit", 0) or 0
+            ),
+            "handoff_summary_enabled": icp.get_param(
+                "pways_ai_callcenter.handoff_summary_enabled", "False"
+            ) in ("True", "1", True),
+            "sustained_negative_turns": int(
+                icp.get_param("pways_ai_callcenter.sustained_negative_turns", 0) or 0
+            ),
             "escalation_keywords": icp.get_param("pways_ai_callcenter.escalation_keywords", ""),
             "frustration_keywords": icp.get_param(
                 "pways_ai_callcenter.frustration_keywords",

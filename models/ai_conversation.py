@@ -49,6 +49,12 @@ class AICallcenterConversation(models.Model):
         string="Last Confidence",
         help="AI confidence score (0–1) for the last response. Below threshold triggers escalation.",
     )
+    handoff_summary = fields.Text(
+        string="Handoff Summary",
+        readonly=True,
+        help="AI-generated summary of the conversation, written when escalating to a human "
+             "agent (if enabled in Settings), so the agent doesn't have to re-read the thread.",
+    )
     last_customer_message_at = fields.Datetime(
         string="Last Customer Message At",
         help="Timestamp of the last inbound message from the customer. Used "
@@ -114,7 +120,7 @@ class AICallcenterConversation(models.Model):
         for rec in self:
             if closing_enabled and closing_message and rec.state != "resolved":
                 if rec.channel_id and rec.channel_type == "livechat" and not rec.channel_id.livechat_end_dt:
-                    author = rec.channel_id.livechat_operator_id
+                    author = rec.channel_id._pways_ai_author_partner()
                     rec.channel_id.sudo().message_post(
                         body=closing_message,
                         message_type="comment",
@@ -167,6 +173,14 @@ class AICallcenterConversation(models.Model):
                 "action_taken": "learn_verified",
             })
 
+    def _maybe_generate_handoff_summary(self):
+        self.ensure_one()
+        engine = self.env["ai.callcenter.engine"]
+        config = engine._get_config()
+        summary = engine._generate_handoff_summary(self, config)
+        if summary:
+            self.handoff_summary = summary
+
     def action_escalate(self, customer_message=None, forward_operator=True, failure_escalation=False):
         default_message = (
             "This conversation has been escalated to a human agent. "
@@ -174,6 +188,8 @@ class AICallcenterConversation(models.Model):
         )
         message = (customer_message or default_message).strip()
         for rec in self:
+            if not rec.handoff_summary and rec.state != "escalated":
+                rec._maybe_generate_handoff_summary()
             human_took_over = False
             if rec.channel_id and rec.channel_type == "livechat":
                 human_took_over = rec.channel_id._pways_handoff_to_human_agent(
@@ -236,6 +252,11 @@ class AICallcenterMessage(models.Model):
     action_taken = fields.Char(
         string="Action Taken",
         help="Automated action triggered, e.g. create_quote, create_ticket, escalate.",
+    )
+    sentiment = fields.Selection(
+        [("positive", "Positive"), ("neutral", "Neutral"), ("negative", "Negative")],
+        help="AI-detected sentiment for this turn (AI messages only), used to detect "
+             "sustained negative sentiment across consecutive turns.",
     )
 
     def action_promote_to_quick_answer(self):

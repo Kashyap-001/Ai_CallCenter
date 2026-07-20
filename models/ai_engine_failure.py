@@ -128,7 +128,7 @@ class AICallcenterEngine(models.AbstractModel):
                     or "I'm sorry — I'm having trouble right now. "
                     "A representative will help you shortly. Please stay connected."
                 )
-                author = job.channel_id.livechat_operator_id
+                author = job.channel_id._pways_ai_author_partner()
                 job.channel_id.sudo().message_post(
                     body=fallback,
                     message_type="comment",

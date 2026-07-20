@@ -50,6 +50,10 @@
                             <field name="verified_solution" readonly="1"/>
                         </group>
                     </group>
+                    <div class="alert alert-info" role="alert" invisible="not handoff_summary">
+                        <strong>Handoff Summary:</strong>
+                        <field name="handoff_summary" nolabel="1" readonly="1"/>
+                    </div>
                     <notebook>
                         <page string="Conversation Log">
                             <field name="message_ids">

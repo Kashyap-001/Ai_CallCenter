@@ -11,6 +11,7 @@ class AICallcenterFailureLog(models.Model):
     failure_type = fields.Selection(
         [
             ("llm_failure", "LLM / AI Failure"),
+            ("budget_exceeded", "Daily Budget Exceeded"),
             ("queue_failure", "Queue Processing Failure"),
             ("whatsapp_delivery", "WhatsApp Delivery Failure"),
             ("configuration", "Configuration Error"),

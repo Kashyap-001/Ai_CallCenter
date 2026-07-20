@@ -52,6 +52,31 @@ class TestDataAccess(TransactionCase):
         self.assertEqual(ticket.partner_id, self.customer)
         self.assertTrue(ticket.ai_generated)
 
+    def test_create_lead_via_data_access(self):
+        access = self.access_model.search([
+            ("create_action_key", "=", "create_lead"),
+        ], limit=1)
+        self.assertTrue(access)
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": self.customer.id,
+            "channel_type": "livechat",
+        })
+        lead = access.execute_create(
+            self.customer,
+            conversation,
+            {"name": "Interested in bulk pricing", "email_from": "customer@example.com"},
+        )
+        self.assertTrue(lead)
+        self.assertEqual(lead.partner_id, self.customer)
+        self.assertTrue(lead.ai_generated)
+        self.assertEqual(lead.ai_conversation_id, conversation)
+
+    def test_create_lead_action_advertised_in_system_prompt(self):
+        engine = self.env["ai.callcenter.engine"]
+        config = engine._get_config()
+        prompt = engine._build_system_prompt(config, "hi", self.customer)
+        self.assertIn("create_lead", prompt)
+
     def test_build_all_snippets_enabled(self):
         icp = self.env["ir.config_parameter"].sudo()
         icp.set_param("pways_ai_callcenter.data_access_enabled", "True")

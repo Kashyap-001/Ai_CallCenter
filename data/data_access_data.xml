@@ -29,5 +29,19 @@
             <field name="prompt_description">Create a support ticket when the customer reports an issue that needs tracking.</field>
         </record>
 
+        <record id="data_access_create_lead" model="ai.callcenter.data.access">
+            <field name="name">Create Sales Lead</field>
+            <field name="sequence">40</field>
+            <field name="model_id" ref="crm.model_crm_lead"/>
+            <field name="access_mode">read_create</field>
+            <field name="partner_field">partner_id</field>
+            <field name="search_limit">3</field>
+            <field name="field_names">name,partner_id,stage_id</field>
+            <field name="create_action_key">create_lead</field>
+            <field name="create_field_names">name,description,contact_name,email_from,phone</field>
+            <field name="create_defaults">{"ai_generated": true, "partner_id": "$partner", "ai_conversation_id": "$conversation"}</field>
+            <field name="prompt_description">Create a sales lead when the customer shows buying interest that needs sales follow-up (not an immediate quote).</field>
+        </record>
+
     </data>
 </odoo>

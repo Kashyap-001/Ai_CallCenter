@@ -245,12 +245,54 @@ class ResConfigSettings(models.TransientModel):
         self.ai_cc_system_prompt = SYSTEM_PROMPT_TEMPLATES.get(
             self.ai_cc_prompt_template_choice, DEFAULT_SYSTEM_PROMPT
         )
+
+    ai_cc_livechat_persona = fields.Text(
+        string="Live Chat Persona (optional)",
+        help="Extra tone/style instructions appended to the system prompt only for Live Chat "
+             "replies (e.g. more casual). Leave blank to use the same tone everywhere.",
+    )
+    ai_cc_whatsapp_persona = fields.Text(
+        string="WhatsApp Persona (optional)",
+        help="Extra tone/style instructions appended to the system prompt only for WhatsApp "
+             "replies (e.g. shorter, more formal). Leave blank to use the same tone everywhere.",
+    )
     ai_cc_confidence_threshold = fields.Float(
         string="Escalation Confidence Threshold",
         default=0.55,
         config_parameter="pways_ai_callcenter.confidence_threshold",
         help="If the AI's confidence in its answer/action falls below this "
              "value (0-1), the conversation is escalated to a human agent.",
+    )
+    ai_cc_daily_api_call_limit = fields.Integer(
+        string="Daily LLM Call Budget",
+        default=0,
+        config_parameter="pways_ai_callcenter.daily_api_call_limit",
+        help="Maximum LLM API calls per day across all conversations. Once reached, new "
+             "messages are handed off to a human instead of calling the LLM. 0 = unlimited.",
+    )
+    ai_cc_bot_partner_id = fields.Many2one(
+        "res.partner",
+        string="AI Bot Identity (optional)",
+        config_parameter="pways_ai_callcenter.bot_partner_id",
+        help="Optional dedicated contact used as the sender for AI-authored messages, "
+             "instead of impersonating whatever human is set as the channel's Live Chat "
+             "operator. Leave blank to keep today's default (post as the operator).",
+    )
+    ai_cc_sustained_negative_turns = fields.Integer(
+        string="Sustained Negative Sentiment Turns",
+        default=0,
+        config_parameter="pways_ai_callcenter.sustained_negative_turns",
+        help="Auto-escalate when the customer's tone reads negative for this many "
+             "consecutive turns in a row. 0 = disabled (single-message frustration "
+             "keywords still apply separately).",
+    )
+    ai_cc_handoff_summary_enabled = fields.Boolean(
+        string="Generate Handoff Summary",
+        default=False,
+        config_parameter="pways_ai_callcenter.handoff_summary_enabled",
+        help="When escalating to a human agent, ask the LLM for a short 2-3 sentence "
+             "summary of the conversation so the agent doesn't have to re-read the thread. "
+             "Costs one extra LLM call per escalation (not per message).",
     )
     ai_cc_answer_cache_enabled = fields.Boolean(
         string="Enable Answer Cache",
@@ -484,6 +526,8 @@ class ResConfigSettings(models.TransientModel):
             "pways_ai_callcenter.offline_message",
             DEFAULT_OFFLINE_MESSAGE,
         )
+        res["ai_cc_livechat_persona"] = icp.get_param("pways_ai_callcenter.livechat_persona", "")
+        res["ai_cc_whatsapp_persona"] = icp.get_param("pways_ai_callcenter.whatsapp_persona", "")
         provider = self._get_active_llm_provider()
         if provider:
             self._sync_legacy_llm_fields_from_provider(res, provider)
@@ -511,6 +555,8 @@ class ResConfigSettings(models.TransientModel):
             "pways_ai_callcenter.offline_message",
             self.ai_cc_offline_message or "",
         )
+        icp.set_param("pways_ai_callcenter.livechat_persona", self.ai_cc_livechat_persona or "")
+        icp.set_param("pways_ai_callcenter.whatsapp_persona", self.ai_cc_whatsapp_persona or "")
         if self.ai_cc_active_llm_provider_id:
             self.ai_cc_active_llm_provider_id.action_set_active()
             icp.set_param(

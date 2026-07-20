@@ -24,6 +24,27 @@ MAX_TOOL_TURNS = 4
 class AICallcenterEngine(models.AbstractModel):
     _inherit = "ai.callcenter.engine"
 
+    def _daily_budget_exceeded(self, config):
+        """Atomically increment today's LLM call counter and report whether the configured
+        daily cap has now been exceeded. 0/blank limit = unlimited (default, no behavior change).
+        The counter key embeds the date, so it self-resets every day with no cleanup needed."""
+        limit = int(config.get("daily_api_call_limit") or 0)
+        if limit <= 0:
+            return False
+        key = f"pways_ai_callcenter.api_calls_{fields.Date.context_today(self)}"
+        self.env.cr.execute(
+            """
+            INSERT INTO ir_config_parameter (key, value)
+            VALUES (%(key)s, '1')
+            ON CONFLICT (key) DO UPDATE
+                SET value = (ir_config_parameter.value::int + 1)::varchar
+            RETURNING value::int
+            """,
+            {"key": key},
+        )
+        count = self.env.cr.fetchone()[0]
+        return count > limit
+
     def _call_llm(self, config, system_prompt, history, partner=None):
         provider = config.get("provider") or "anthropic"
         if not config.get("api_key") and provider != "custom":

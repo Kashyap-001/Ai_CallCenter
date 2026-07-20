@@ -4,17 +4,17 @@
 **Not** tied to insurance, banking, or any single vertical.
 
 **Current module version:** 19.0.2.2.0  
-**Last updated:** 2026-07-20 (Phase 2 batch — see below)
+**Last updated:** 2026-07-20 (Phase 3 batch — see below)
 
 ---
 
-## Reconciliation status (2026-07-16, Phase 2 items updated 2026-07-20)
+## Reconciliation status (2026-07-16, Phase 2+3 items updated 2026-07-20)
 
 Every item below was checked against the actual code, not assumed from this doc's prior (2026-07-09, never-updated) state. Legend: ✅ DONE · 🟡 PARTIAL · ⬜ MISSING.
 
-**Totals: 51 DONE / 27 PARTIAL / 70 MISSING of 148 tracked items, updated 2026-07-20.
-Phase 0 (12/12), Phase 1 (15/15), and Phase 2 (6/8, the remaining 2 missing by deliberate design) are now
-fully resolved.**
+**Totals: 60 DONE / 21 PARTIAL / 67 MISSING of 148 tracked items, updated 2026-07-20.
+Phase 0 (12/12), Phase 1 (15/15), Phase 2 (6/8, 2 missing by deliberate design), and Phase 3 (12/13, only
+3.6 deferred) are now fully resolved.**
 
 Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/pivot views anywhere in the module. **Phase 11 (Security/compliance) is 100% missing** — no row-level `ir.rule` records, no PII redaction, no encrypted secrets, no data retention. **Phase 6 (Agent workspace)** is almost entirely missing — no dashboard, no takeover action, no SLA timers. Biggest pleasant surprise: **Phase 12.3 (MCP/tool-calling)** is done and *more* capable than the roadmap envisioned — real agentic tool-calling for 6 of 7 LLM providers, not a stub.
 
@@ -236,17 +236,17 @@ Customer message
 |---|---|---------|-------------|------------|
 | 3.1 | ✅ DONE — `data_access.py` generic bridge + catalog/ticket snippets | **Richer Odoo context** | Open SOs, delivery, invoices, stock, partner notes | Retail, logistics |
 | 3.2 | ✅ DONE — per-`data.access` config toggles + `ai_cc_*_enabled` settings | **Configurable context modules** | Which data sources per deployment | All |
-| 3.3 | 🟡 PARTIAL — name-token `ilike` + `sale_ok` only, no `default_code`/barcode/attributes | **Smarter product matching** | Search by code, barcode, category, attributes | Retail |
-| 3.4 | ⬜ MISSING — plain product-name search, no pricelist/fiscal_position applied | **Pricelist-aware quotes** | Use customer pricelist / fiscal position | B2B |
-| 3.5 | 🟡 PARTIAL — `crm_lead.py` has 2 tracking fields; the generic data-access create path *could* fulfill this but no default `crm.lead` config ships (unlike `sale.order`'s auto-created one), so the LLM never learns the action exists out of the box | **CRM lead creation** | Implement `create_lead` action | Sales-heavy |
-| 3.6 | ⬜ MISSING — no `calendar` references | **Appointment / calendar booking** | Optional `calendar` integration | Services, clinics |
-| 3.7 | 🟡 PARTIAL — fixed `support_team_id` config only, no intent→team logic | **Intent-based routing** | Route sales/support/billing automatically | All |
-| 3.8 | 🟡 PARTIAL — single-message frustration-keyword escalation exists; `sentiment` captured per message but no sustained multi-turn logic | **Sentiment-based escalation** | Auto-escalate on sustained negative sentiment | Support |
-| 3.9 | 🟡 PARTIAL — `confidence_threshold` gate exists; no daily API budget cap or max-token cap | **Confidence + cost controls** | Budget cap, max tokens, fallback | All |
+| 3.3 | ✅ DONE (2026-07-20) — `_build_catalog_snippet` now also matches `default_code`/`barcode` per token, not just `name`. Attribute matching (variant attributes) not done — narrower scope, no reported need | **Smarter product matching** | Search by code, barcode, category, attributes | Retail |
+| 3.4 | ✅ DONE (2026-07-20) — verified empirically, no code needed: `sale.order.pricelist_id`/`fiscal_position_id`/`order_line.price_unit` are all Odoo-core computed fields keyed off `partner_id`, so `_create_quote` already applies the customer's pricelist/fiscal position for free. Prior "MISSING" tag was stale/unverified. Locked in with a regression test | **Pricelist-aware quotes** | Use customer pricelist / fiscal position | B2B |
+| 3.5 | ✅ DONE (2026-07-20) — new `data_access_create_lead` default config (`data/data_access_data.xml`), mirrors the existing ticket one. `create_lead` is fully generic already — zero engine code needed, the action dispatch was already generic | **CRM lead creation** | Implement `create_lead` action | Sales-heavy |
+| 3.6 | ⬜ MISSING (deferred 2026-07-20) — bigger, more vertical-specific than the rest of Phase 3 (availability/timezone logic); user chose to defer to a dedicated future session rather than build alongside the rest of this phase | **Appointment / calendar booking** | Optional `calendar` integration | Services, clinics |
+| 3.7 | ✅ DONE (2026-07-20) — `ai.callcenter.support.team.intent_keys` (comma-separated), `resolve_team_for_intent()` routes by the LLM's detected intent when a team opts in, else falls back to the single fixed `support_team_id` (backward compatible) | **Intent-based routing** | Route sales/support/billing automatically | All |
+| 3.8 | ✅ DONE (2026-07-20) — `ai.callcenter.message.sentiment` now stored per AI turn (was conversation-level only); `ai_cc_sustained_negative_turns` setting force-escalates after N consecutive negative turns, separate from the existing single-message keyword check | **Sentiment-based escalation** | Auto-escalate on sustained negative sentiment | Support |
+| 3.9 | ✅ DONE (2026-07-20) — `ai_cc_daily_api_call_limit` setting, atomic per-day counter (`ir_config_parameter` `INSERT ... ON CONFLICT`, self-resets via date-keyed key), skips the LLM call and hands off to a human once exceeded | **Confidence + cost controls** | Budget cap, max tokens, fallback | All |
 | 3.10 | ✅ DONE (for OpenAI-compatible providers) — `response_format: json_object` in the shared helper covering OpenAI/Azure/OpenRouter/OpenCode/custom | **JSON mode for all providers** | Reduce parse failures | All |
-| 3.11 | ⬜ MISSING — only per-ticket `ticket_summary`, no generic handoff summary | **Conversation summary for agents** | Auto-generate handoff summary | All |
-| 3.12 | ⬜ MISSING — no channel-conditional system prompt | **Custom AI persona per channel** | Different tone for WhatsApp vs website | All |
-| 3.13 | 🟡 PARTIAL — bot-message filtering exists (`_pways_ai_is_bot_author`) reusing native operator field, no dedicated bot partner record | **Bot user identity** | Dedicated bot partner; skip bot messages | All |
+| 3.11 | ✅ DONE (2026-07-20) — `ai_cc_handoff_summary_enabled` setting (default off — costs one extra LLM call per escalation), `conversation.handoff_summary` populated via the existing structured-JSON `_call_llm` plumbing, shown to agents on the conversation form | **Conversation summary for agents** | Auto-generate handoff summary | All |
+| 3.12 | ✅ DONE (2026-07-20) — `ai_cc_livechat_persona`/`ai_cc_whatsapp_persona` optional Settings fields, appended to the system prompt based on `channel_type` | **Custom AI persona per channel** | Different tone for WhatsApp vs website | All |
+| 3.13 | ✅ DONE (2026-07-20) — `ai_cc_bot_partner_id` optional setting; new `channel._pways_ai_author_partner()` helper used at every message-posting call site (was hardcoded to `livechat_operator_id` in ~7 places), falls back to today's behavior when unset. Verified no self-loop bug exists today (Odoo enforces `livechat_operator_id` NOT NULL at the DB level for livechat channels) before scoping this down from a full identity-system rebuild | **Bot user identity** | Dedicated bot partner; skip bot messages | All |
 
 ---
 

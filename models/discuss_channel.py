@@ -77,6 +77,20 @@ class DiscussChannel(models.Model):
         )
         return enabled in ("True", "1")
 
+    def _pways_ai_author_partner(self):
+        """Partner used as message author when the AI posts. Prefers an explicitly
+        configured dedicated bot identity (Settings > AI Call Center); falls back to the
+        channel's own livechat operator — today's default, unchanged when nothing is
+        configured, so this is backward compatible with every existing install."""
+        bot_partner_id = self.env["ir.config_parameter"].sudo().get_param(
+            "pways_ai_callcenter.bot_partner_id"
+        )
+        if bot_partner_id:
+            partner = self.env["res.partner"].browse(int(bot_partner_id)).exists()
+            if partner:
+                return partner
+        return self.livechat_operator_id
+
     def _pways_has_human_operator(self):
         """Return True once a real human agent (not the chatbot) owns the session."""
         self.ensure_one()
@@ -91,6 +105,9 @@ class DiscussChannel(models.Model):
             )
         if not bot_partners and self.ai_cc_active and self.livechat_operator_id:
             bot_partners = self.livechat_operator_id
+        configured_bot = self._pways_ai_author_partner()
+        if configured_bot:
+            bot_partners |= configured_bot
 
         human_agent_history = self.livechat_agent_history_ids.filtered(
             lambda h: h.livechat_member_type == "agent"
@@ -207,7 +224,7 @@ class DiscussChannel(models.Model):
         self.ensure_one()
         human_before = self._pways_has_human_operator()
 
-        author = self.livechat_operator_id if self.livechat_operator_id else False
+        author = self._pways_ai_author_partner()
         self.sudo().message_post(
             body=customer_message,
             message_type="comment",
@@ -278,6 +295,8 @@ class DiscussChannel(models.Model):
         if not author:
             return False
         if self.livechat_operator_id and author == self.livechat_operator_id:
+            return True
+        if author == self._pways_ai_author_partner():
             return True
         if self.chatbot_message_ids:
             bot_partners = self.chatbot_message_ids.mapped(

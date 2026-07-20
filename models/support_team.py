@@ -35,6 +35,27 @@ class AICallcenterSupportTeam(models.Model):
         "res.company", default=lambda self: self.env.company,
         help="Company this support team belongs to.",
     )
+    intent_keys = fields.Char(
+        string="Routed Intents",
+        help="Comma-separated intent labels this team should receive tickets/leads for "
+             "(e.g. \"billing_question,refund\" for a Billing team, matched against the "
+             "AI's detected intent). Leave blank to only use the default team below.",
+    )
+
+    @api.model
+    def resolve_team_for_intent(self, intent, company_id=None, fallback_team_id=None):
+        """Route by the AI's detected intent when a team has opted in via intent_keys;
+        otherwise fall back to the single fixed default team (backward compatible)."""
+        intent = (intent or "").strip().lower()
+        if intent:
+            domain = [("intent_keys", "!=", False)]
+            if company_id:
+                domain.append(("company_id", "in", [company_id, False]))
+            for team in self.search(domain):
+                keys = {k.strip().lower() for k in (team.intent_keys or "").split(",") if k.strip()}
+                if intent in keys:
+                    return team
+        return self.browse(int(fallback_team_id)) if fallback_team_id else self.browse()
 
     @api.depends()
     def _compute_ticket_count(self):

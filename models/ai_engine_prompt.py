@@ -59,9 +59,14 @@ class AICallcenterEngine(models.AbstractModel):
         tokens = self.env["ai.callcenter.knowledge.chunk"]._tokenize_query(body_text)
         products = Product.browse()
         if tokens:
-            domain = [("sale_ok", "=", True)] + ["|"] * (len(tokens) - 1) + [
-                ("name", "ilike", token) for token in tokens
+            # Match SKU/barcode as well as name — a customer typing an exact code (e.g.
+            # "do you have WIDGET-42 in stock") shouldn't fall through to the generic
+            # keyword search just because the code isn't a real English word.
+            match_fields = ["name", "default_code", "barcode"]
+            field_terms = [
+                (field, "ilike", token) for token in tokens for field in match_fields
             ]
+            domain = [("sale_ok", "=", True)] + ["|"] * (len(field_terms) - 1) + field_terms
             products = Product.search(domain, limit=limit)
         if not products:
             products = Product.search([("sale_ok", "=", True)], limit=limit)
@@ -73,6 +78,26 @@ class AICallcenterEngine(models.AbstractModel):
                 line += f" | in stock: {p.qty_available:g}"
             lines.append(line)
         return "\n".join(lines)
+
+    def _generate_handoff_summary(self, conversation, config):
+        """3.11 Conversation summary for agents. Reuses the existing structured-JSON LLM
+        call (no new provider-dispatch code) by asking for the summary in the same
+        full_answer/reply fields the engine already knows how to parse."""
+        if not config.get("handoff_summary_enabled"):
+            return ""
+        history = self._build_history(conversation)
+        if not history:
+            return ""
+        summary_prompt = (
+            "A support conversation is being handed off to a human agent. Summarize it in "
+            "2-3 short sentences: what the customer wants, and anything already tried or "
+            "found. Put the summary in \"full_answer\" and \"reply\". Set \"action\" to "
+            "\"none\" and \"intent\" to \"summary\"."
+        )
+        ai_data, _error = self._call_llm(config, summary_prompt, history)
+        if not ai_data:
+            return ""
+        return (ai_data.get("full_answer") or ai_data.get("reply") or "").strip()
 
     def _build_open_tickets_snippet(self, partner):
         if not partner:
@@ -149,9 +174,14 @@ class AICallcenterEngine(models.AbstractModel):
                 create_vals.setdefault("priority", priority)
             create_vals.setdefault("category", ai_data.get("ticket_category") or "")
 
-        team_id = config.get("support_team_id")
-        if team_id and access.model_name == "ai.callcenter.support.ticket":
-            create_vals.setdefault("team_id", int(team_id))
+        if access.model_name == "ai.callcenter.support.ticket":
+            team = self.env["ai.callcenter.support.team"].sudo().resolve_team_for_intent(
+                ai_data.get("intent"),
+                company_id=self.env.company.id,
+                fallback_team_id=config.get("support_team_id"),
+            )
+            if team:
+                create_vals.setdefault("team_id", team.id)
 
         return access.execute_create(partner, conversation, create_vals)
 
@@ -221,10 +251,13 @@ class AICallcenterEngine(models.AbstractModel):
                 parts.append(f"### {chunk.name}\n{chunk.content}")
         return "\n\n".join(parts)
 
-    def _build_system_prompt(self, config, body, partner):
+    def _build_system_prompt(self, config, body, partner, channel_type=None):
+        persona_key = {"livechat": "livechat_persona", "whatsapp": "whatsapp_persona"}.get(channel_type)
+        persona = config.get(persona_key) if persona_key else None
         return "\n\n".join(
             [
                 config["system_prompt"] or "",
+                persona or "",
                 self._build_language_instruction(config),
                 self._build_grounding_guard(body, config, partner),
                 self._build_response_schema_instructions(config),

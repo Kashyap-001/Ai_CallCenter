@@ -36,3 +36,15 @@ class TestCatalogSnippet(TransactionCase):
             self.assertIn("in stock:", snippet)
         else:
             self.assertNotIn("in stock:", snippet)
+
+    def test_matches_by_sku(self):
+        self.matching.default_code = "WM-100"
+        snippet = self.engine._build_catalog_snippet("do you have WM-100 in stock?")
+        self.assertIn("Wireless Mouse", snippet)
+        self.assertNotIn("Office Chair", snippet)
+
+    def test_matches_by_barcode(self):
+        self.matching.barcode = "1234567890123"
+        snippet = self.engine._build_catalog_snippet("looking for barcode 1234567890123")
+        self.assertIn("Wireless Mouse", snippet)
+        self.assertNotIn("Office Chair", snippet)

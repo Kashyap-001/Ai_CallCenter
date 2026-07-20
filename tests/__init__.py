@@ -12,8 +12,10 @@ from . import test_livechat_multi_message
 from . import test_llm_rerank
 from . import test_menu_security
 from . import test_phase1_features
+from . import test_phase3_engine
 from . import test_prompt_templates
 from . import test_queue_locking
+from . import test_quote_pricelist
 from . import test_response_priority
 from . import test_semantic_search
 from . import test_verified_learning

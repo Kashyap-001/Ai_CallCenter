@@ -60,9 +60,13 @@ class AICallcenterEngine(models.AbstractModel):
             "ai_conversation_id": conversation.id,
             "ai_generated": True,
         }
-        team_id = config.get("support_team_id")
-        if team_id:
-            vals["team_id"] = int(team_id)
+        team = self.env["ai.callcenter.support.team"].sudo().resolve_team_for_intent(
+            ai_data.get("intent"),
+            company_id=self.env.company.id,
+            fallback_team_id=config.get("support_team_id"),
+        )
+        if team:
+            vals["team_id"] = team.id
         return Ticket.create(vals)
 
 apply_method_logging(AICallcenterEngine)

@@ -140,6 +140,7 @@
                     <group>
                         <field name="active"/>
                         <field name="member_ids" widget="many2many_tags"/>
+                        <field name="intent_keys" placeholder="e.g. billing_question,refund"/>
                         <field name="company_id" groups="base.group_multi_company"/>
                     </group>
                     <notebook>

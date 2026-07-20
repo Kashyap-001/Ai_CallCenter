@@ -47,6 +47,16 @@
                                 </div>
                                 <div class="text-muted">Below this confidence, the AI escalates to a human.</div>
                                 <div class="row mt8">
+                                    <label for="ai_cc_daily_api_call_limit" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_daily_api_call_limit" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted">0 = unlimited. Once reached, new messages hand off to a human instead of calling the LLM.</div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_sustained_negative_turns" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_sustained_negative_turns" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted">0 = disabled. Escalates when the customer's tone reads negative for this many consecutive turns.</div>
+                                <div class="row mt8">
                                     <label for="ai_cc_llm_timeout" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_llm_timeout" class="col-lg-9"/>
                                 </div>
@@ -76,6 +86,10 @@
                                     <label for="ai_cc_support_team_id" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_support_team_id" class="col-lg-9"/>
                                 </div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_bot_partner_id" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_bot_partner_id" class="col-lg-9"/>
+                                </div>
                             </div>
                         </setting>
                         <setting string="Business Knowledge / System Prompt" invisible="not ai_cc_enabled">
@@ -88,6 +102,14 @@
                                             confirm="This overwrites the prompt text below with the selected preset. Continue?"/>
                                 </div>
                                 <field name="ai_cc_system_prompt" widget="text" class="w-100 mt8" colspan="2"/>
+                                <div class="row mt8">
+                                    <label for="ai_cc_livechat_persona" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_livechat_persona" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8">
+                                    <label for="ai_cc_whatsapp_persona" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_whatsapp_persona" class="col-lg-9"/>
+                                </div>
                                 <div class="text-muted mt8">
                                     Business description, tone of voice, policies and rules the AI must follow.
                                 </div>
@@ -174,6 +196,14 @@
                                 <div class="row mt8" invisible="not ai_cc_answer_cache_enabled">
                                     <label for="ai_cc_answer_cache_ttl_hours" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_answer_cache_ttl_hours" class="col-lg-9"/>
+                                </div>
+                                <div class="mt16">
+                                    <label for="ai_cc_handoff_summary_enabled"/>
+                                    <field name="ai_cc_handoff_summary_enabled"/>
+                                </div>
+                                <div class="text-muted mt8" invisible="not ai_cc_handoff_summary_enabled">
+                                    One extra LLM call per escalation (not per message), shown to
+                                    agents on the conversation.
                                 </div>
                                 <div class="mt16">
                                     <label for="ai_cc_livechat_typing_enabled"/>

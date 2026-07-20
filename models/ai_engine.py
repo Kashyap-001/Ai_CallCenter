@@ -176,9 +176,23 @@ class AICallcenterEngine(models.AbstractModel):
                 awaiting_llm_reply = False
                 return cached_reply
 
+            if self._daily_budget_exceeded(config):
+                self._handle_processing_failure(
+                    conversation,
+                    partner,
+                    channel,
+                    channel_type,
+                    config,
+                    failure_type="budget_exceeded",
+                    error_message="Daily LLM API call budget exceeded.",
+                    customer_body=body,
+                    queue=queue,
+                )
+                return False
+
             self._send_instant_ack(channel, channel_type, config)
 
-            system_prompt = self._build_system_prompt(config, body, partner)
+            system_prompt = self._build_system_prompt(config, body, partner, channel_type=channel_type)
             history = self._build_history(conversation)
             ai_data, llm_error = self._call_llm(config, system_prompt, history, partner=partner)
         finally:
@@ -238,6 +252,16 @@ class AICallcenterEngine(models.AbstractModel):
         if not pending_escalation and confidence < config["confidence_threshold"] and action != "escalate":
             action = "escalate"
 
+        threshold = int(config.get("sustained_negative_turns") or 0)
+        if not pending_escalation and action != "escalate" and threshold > 0 and conversation.sentiment == "negative":
+            previous_sentiments = (
+                conversation.message_ids.filtered(lambda m: m.author_type == "ai" and m.sentiment)
+                .sorted("id", reverse=True)[: threshold - 1]
+                .mapped("sentiment")
+            )
+            if len(previous_sentiments) == threshold - 1 and all(s == "negative" for s in previous_sentiments):
+                action = "escalate"
+
         action_taken = "none"
         if action == "create_quote" and config["auto_create_quote"]:
             sale_order = self._create_quote(conversation, partner, config, ai_data.get("quote_lines"))
@@ -284,6 +308,7 @@ class AICallcenterEngine(models.AbstractModel):
                 "intent": ai_data.get("intent"),
                 "confidence": confidence,
                 "action_taken": action_taken,
+                "sentiment": conversation.sentiment,
             }
         )
 
