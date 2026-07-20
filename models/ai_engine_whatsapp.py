@@ -100,7 +100,10 @@ class AICallcenterEngine(models.AbstractModel):
             conversation.action_escalate()
 
     def _send_whatsapp_reengagement(self, conversation, partner, reply, config):
-        template_name = config.get("whatsapp_reengagement_template")
+        template = self.env["ai.callcenter.whatsapp.template"].sudo().get_reengagement_template(
+            company_id=self.env.company.id
+        )
+        template_name = template.template_name if template else None
         if not template_name or not partner:
             _logger.warning(
                 "AI Call Center: WhatsApp 24h window expired for conversation %s and no "
@@ -128,7 +131,7 @@ class AICallcenterEngine(models.AbstractModel):
             return
 
         try:
-            lang_code = config.get("company_lang_code") or "en_US"
+            lang_code = template.language_code or "en"
             api.send_template(phone, template_name, reply, language_code=lang_code)
             self.env["ai.callcenter.message"].create(
                 {

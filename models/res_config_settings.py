@@ -426,11 +426,11 @@ class ResConfigSettings(models.TransientModel):
              "Leave empty to skip signature verification (not recommended in production).",
     )
     ai_cc_whatsapp_reengagement_template = fields.Char(
-        string="WhatsApp Re-engagement Template Name",
+        string="WhatsApp Re-engagement Template Name (legacy)",
         config_parameter="pways_ai_callcenter.whatsapp_reengagement_template",
-        help="Meta-approved template name used after the 24-hour free-form "
-             "messaging window closes. The template should include one body "
-             "variable for the AI reply.",
+        help="Superseded by AI Call Center > Configuration > WhatsApp Templates — kept only "
+             "as the one-time migration source for existing installs. New/changed values "
+             "here are no longer used at runtime; manage templates in the list instead.",
     )
     ai_cc_embedding_enabled = fields.Boolean(
         string="Enable Semantic Search",

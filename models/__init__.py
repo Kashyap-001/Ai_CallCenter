@@ -32,3 +32,4 @@ from . import support_stage
 from . import support_team
 from . import support_ticket
 from . import whatsapp_api
+from . import whatsapp_template

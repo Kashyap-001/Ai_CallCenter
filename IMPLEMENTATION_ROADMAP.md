@@ -4,17 +4,19 @@
 **Not** tied to insurance, banking, or any single vertical.
 
 **Current module version:** 19.0.2.2.0  
-**Last updated:** 2026-07-20 (Phase 4 batch — see below)
+**Last updated:** 2026-07-20 (Phase 5 batch — see below)
 
 ---
 
-## Reconciliation status (2026-07-16, Phase 2+3+4 items updated 2026-07-20)
+## Reconciliation status (2026-07-16, Phase 2+3+4+5 items updated 2026-07-20)
 
 Every item below was checked against the actual code, not assumed from this doc's prior (2026-07-09, never-updated) state. Legend: ✅ DONE · 🟡 PARTIAL · ⬜ MISSING.
 
-**Totals: 65 DONE / 19 PARTIAL / 64 MISSING of 148 tracked items, updated 2026-07-20.
+**Totals: 68 DONE / 16 PARTIAL / 64 MISSING of 148 tracked items, updated 2026-07-20.
 Phase 0 (12/12), Phase 1 (15/15), Phase 2 (6/8, 2 missing by deliberate design), Phase 3 (12/13, only 3.6
-deferred), and Phase 4 (9/10, only 4.7 deferred — needs real frontend work) are now fully resolved.**
+deferred), Phase 4 (9/10, only 4.7 deferred), and Phase 5 (3/10 contained items done — 5.1/5.3/5.5; the
+other 7 are each a brand-new channel/subsystem, deliberately scoped out this pass) are now resolved to
+the extent this session covered.**
 
 Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/pivot views anywhere in the module. **Phase 11 (Security/compliance) is 100% missing** — no row-level `ir.rule` records, no PII redaction, no encrypted secrets, no data retention. **Phase 6 (Agent workspace)** is almost entirely missing — no dashboard, no takeover action, no SLA timers. Biggest pleasant surprise: **Phase 12.3 (MCP/tool-calling)** is done and *more* capable than the roadmap envisioned — real agentic tool-calling for 6 of 7 LLM providers, not a stub.
 
@@ -271,16 +273,16 @@ Customer message
 
 | # | Status | Feature | Description | Applies to |
 |---|---|---------|-------------|------------|
-| 5.1 | 🟡 PARTIAL — `whatsapp_enabled` checked only on the send path; inbound webhook enqueues regardless | **WhatsApp enable guard on webhook** | Respect master + WhatsApp switches | All |
-| 5.2 | ⬜ MISSING — webhook explicitly skips any non-text message | **Media messages** | Images, documents, voice notes | All |
-| 5.3 | 🟡 PARTIAL — one hardcoded `ai_cc_whatsapp_reengagement_template` field, not a manageable multi-template model | **WhatsApp template library** | Manage templates (name, language, variables) | Marketing |
-| 5.4 | ⬜ MISSING — no campaign/consent model | **Proactive outbound** | Campaign / follow-up messages | Retail, reminders |
-| 5.5 | 🟡 PARTIAL — `_within_whatsapp_window` logic exists, no UI surfacing it | **24h window dashboard** | Show time left per conversation | Support |
-| 5.6 | ⬜ MISSING | **SMS channel** | Twilio / similar | All |
-| 5.7 | ⬜ MISSING | **Email channel** | `mail.alias` or helpdesk-style → AI conversation | B2B support |
-| 5.8 | ⬜ MISSING | **Social messaging** | Facebook Messenger, Instagram DM | eCommerce |
-| 5.9 | 🟡 PARTIAL — `channel_type` exists on `ai.callcenter.conversation`, but livechat and WhatsApp get **separate** conversation records per partner, not one merged thread | **Unified inbox** | Single conversation view across channels | Omnichannel |
-| 5.10 | ⬜ MISSING | **Channel priority rules** | Prefer WhatsApp over email for delivery | All |
+| 5.1 | ✅ DONE — fixed 2026-07-16 (Phase 0 item 0.8, `controllers/whatsapp_webhook.py:_ai_whatsapp_enabled()` checks both `enabled` and `whatsapp_enabled` before any webhook work happens). Roadmap tag was stale/never updated after that fix — third stale tag caught this session (see 3.4, 4.2) | **WhatsApp enable guard on webhook** | Respect master + WhatsApp switches | All |
+| 5.2 | ⬜ MISSING (deferred 2026-07-20) — webhook explicitly skips any non-text message. Real scope: download+store media, decide how the AI handles non-text; user scoped Phase 5 to the 3 contained items only | **Media messages** | Images, documents, voice notes | All |
+| 5.3 | ✅ DONE (2026-07-20) — new `ai.callcenter.whatsapp.template` model (name, language, variable count, one reengagement-default flag), the old single field kept as a one-time migration source only (`data/whatsapp_template_migrate.xml`) | **WhatsApp template library** | Manage templates (name, language, variables) | Marketing |
+| 5.4 | ⬜ MISSING (deferred 2026-07-20) — full campaign/consent subsystem, its own project; user chose to scope Phase 5 down to the 3 contained items only | **Proactive outbound** | Campaign / follow-up messages | Retail, reminders |
+| 5.5 | ✅ DONE (2026-07-20) — new `ai.callcenter.conversation.whatsapp_window_hours_left` computed field (non-stored, always fresh), shown in list/form views. Filtering by exact hour thresholds would need `store=True` + a recompute cron — cut as over-scope for what was asked (display, not filtering) | **24h window dashboard** | Show time left per conversation | Support |
+| 5.6 | ⬜ MISSING (deferred 2026-07-20) — brand-new channel/subsystem, its own project | **SMS channel** | Twilio / similar | All |
+| 5.7 | ⬜ MISSING (deferred 2026-07-20) — brand-new channel/subsystem, its own project | **Email channel** | `mail.alias` or helpdesk-style → AI conversation | B2B support |
+| 5.8 | ⬜ MISSING (deferred 2026-07-20) — brand-new channel/subsystem, its own project | **Social messaging** | Facebook Messenger, Instagram DM | eCommerce |
+| 5.9 | 🟡 PARTIAL (deferred 2026-07-20) — `channel_type` exists on `ai.callcenter.conversation`, but livechat and WhatsApp get **separate** conversation records per partner, not one merged thread. Real fix is an invasive data-model change (merging conversation history across channels), scoped out of this pass | **Unified inbox** | Single conversation view across channels | Omnichannel |
+| 5.10 | ⬜ MISSING (blocked) — not independently actionable until 5.7 (Email) exists, since there's no second channel to prioritize against yet | **Channel priority rules** | Prefer WhatsApp over email for delivery | All |
 
 ---
 

@@ -66,6 +66,22 @@ class AICallcenterConversation(models.Model):
         help="Timestamp of the last inbound message from the customer. Used "
              "to check WhatsApp's 24-hour free-form messaging window.",
     )
+    whatsapp_window_hours_left = fields.Float(
+        string="WhatsApp Window Left (h)",
+        compute="_compute_whatsapp_window_hours_left",
+        help="Hours remaining in WhatsApp's 24h free-form messaging window before a "
+             "template message is required to reach back out. WhatsApp conversations only.",
+    )
+
+    @api.depends("channel_type", "last_customer_message_at")
+    def _compute_whatsapp_window_hours_left(self):
+        now = fields.Datetime.now()
+        for rec in self:
+            if rec.channel_type != "whatsapp" or not rec.last_customer_message_at:
+                rec.whatsapp_window_hours_left = 0.0
+                continue
+            elapsed_hours = (now - rec.last_customer_message_at).total_seconds() / 3600.0
+            rec.whatsapp_window_hours_left = max(0.0, 24.0 - elapsed_hours)
     sentiment = fields.Selection(
         [("positive", "Positive"), ("neutral", "Neutral"), ("negative", "Negative")],
         default="neutral",

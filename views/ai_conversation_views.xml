@@ -11,6 +11,8 @@
                 <field name="sentiment"/>
                 <field name="last_confidence" widget="percentage"/>
                 <field name="message_count"/>
+                <field name="whatsapp_window_hours_left" optional="show"
+                       invisible="channel_type != 'whatsapp'"/>
                 <field name="state"/>
             </list>
         </field>
@@ -42,6 +44,8 @@
                             <field name="partner_id"/>
                             <field name="channel_id"/>
                             <field name="channel_type"/>
+                            <field name="whatsapp_window_hours_left"
+                                   invisible="channel_type != 'whatsapp'"/>
                         </group>
                         <group>
                             <field name="last_intent"/>

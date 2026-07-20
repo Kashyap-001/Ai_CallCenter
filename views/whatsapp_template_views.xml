@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_whatsapp_template_list" model="ir.ui.view">
+        <field name="name">ai.callcenter.whatsapp.template.list</field>
+        <field name="model">ai.callcenter.whatsapp.template</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="template_name"/>
+                <field name="language_code"/>
+                <field name="variable_count"/>
+                <field name="is_reengagement_default"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_whatsapp_template_form" model="ir.ui.view">
+        <field name="name">ai.callcenter.whatsapp.template.form</field>
+        <field name="model">ai.callcenter.whatsapp.template</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Re-engagement (English)"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="template_name" placeholder="Exact name from Meta WhatsApp Manager"/>
+                            <field name="language_code" placeholder="e.g. en, en_US, es"/>
+                            <field name="variable_count"/>
+                        </group>
+                        <group>
+                            <field name="is_reengagement_default"/>
+                            <field name="active"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_whatsapp_template" model="ir.actions.act_window">
+        <field name="name">WhatsApp Templates</field>
+        <field name="res_model">ai.callcenter.whatsapp.template</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add your first WhatsApp template</p>
+            <p>
+                Meta-approved templates used to reach customers outside the 24-hour free-form
+                messaging window. Mark one as the re-engagement default.
+            </p>
+        </field>
+    </record>
+</odoo>

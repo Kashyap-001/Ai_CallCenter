@@ -14,6 +14,7 @@ from . import test_menu_security
 from . import test_phase1_features
 from . import test_phase3_engine
 from . import test_phase4_livechat
+from . import test_phase5_whatsapp
 from . import test_prompt_templates
 from . import test_queue_locking
 from . import test_quote_pricelist

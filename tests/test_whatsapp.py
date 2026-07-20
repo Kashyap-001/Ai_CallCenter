@@ -239,8 +239,12 @@ class TestWhatsappDelivery(TransactionCase):
         self.assertEqual(payload["type"], "text")
 
     def test_outside_window_with_template_sends_template(self):
-        icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_reengagement_template", "reengage_customer")
+        self.env["ai.callcenter.whatsapp.template"].sudo().create({
+            "name": "Test Re-engagement",
+            "template_name": "reengage_customer",
+            "language_code": "en",
+            "is_reengagement_default": True,
+        })
         old_timestamp = fields.Datetime.subtract(fields.Datetime.now(), hours=25)
         conversation = self._conversation(old_timestamp)
         config = self.engine._get_config()

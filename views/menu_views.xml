@@ -50,6 +50,9 @@
     <menuitem id="menu_data_access" name="AI Data Access" parent="menu_ai_callcenter_config"
               action="action_data_access" sequence="7"
               groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+    <menuitem id="menu_whatsapp_template" name="WhatsApp Templates" parent="menu_ai_callcenter_config"
+              action="action_whatsapp_template" sequence="11"
+              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_ai_callcenter_settings" name="Settings" parent="menu_ai_callcenter_config"
               action="base_setup.action_general_configuration" sequence="10"/>
 </odoo>
