@@ -1,89 +1,70 @@
 # HANDOFF — pways_ai_callcenter
 
-**Updated:** 2026-07-20, idle — Phase 0 and Phase 1 both fully complete AND committed. Working tree clean.
-Waiting on user for next task. `/loop 30m` active, refreshes this file every 30 min or immediately once
+**Updated:** 2026-07-20 — Phase 2 (Knowledge base) complete and committed. Working tree clean, on
+`master` (no other branches). `/loop 30m` active, refreshes this file every 30 min or immediately once
 real work starts.
 
-## ⚠️ Read this before trusting any "verified"/"tests passed" claim elsewhere in this project's history
-5 new test files created earlier this session were never added to `tests/__init__.py`, so Odoo's test
-loader silently never ran them for hours, across ~6 separate "fixed and verified" claims. Now fixed — see
-"This session's work" below and the ledger's top entry for full detail. **Always confirm a new test file
-appears in `tests/__init__.py` before trusting a "0 failed" result.**
+## ⚠️ Standing gotcha — always check this before trusting a "tests passed" claim
+This module's `tests/__init__.py` only registers test files it explicitly imports — Odoo's test loader
+does NOT scan the `tests/` directory for `test_*.py` files. Guard:
+`cd tests && for f in test_*.py; do grep -q "import ${f%.py}\$" __init__.py || echo "MISSING: $f"; done`.
+(Got bitten by this for hours on 2026-07-16 — full detail in the ledger's top entry from that date.)
 
 ## Current branch/git state
-Branch: `task/20260716-escalation-confidence-fix`. **Working tree is clean — the Phase 1 batch that was
-"uncommitted" as of the last handoff has since been committed** (3 more commits landed since then).
-Commits so far, newest first:
-1. `e6d18d4` — roadmap/handoff doc updates for Phase 0+1 completion
-2. `ff2806e` — Phase 1: Quick Answer engine roadmap, all 10 items
-3. `913c34f` — test-registration gap fix + the real bugs it surfaced
-4. `37337c3` — roadmap reconciliation + handoff doc updates
-5. `4f21948` — Phase 0 completion (queue locking, WhatsApp enable check)
-6. `712ca75` — broken icon + missing base_setup dependency
-7. `1bf63a4` — 3 real bugs: data leak, false-positive keyword match, chatbot handoff error handling
-8. `199dc72` — escalation/confidence fix
-9. `cd15af8` — full-text search (own branch, `task/20260716-postgres-fulltext-knowledge-search`)
-
-Not yet merged to `main` — still on the task branch. No PR opened yet.
-
-## This session's work, roughly in order (all verified live, not just via tests)
-
-1. **Native Postgres full-text search** — committed. (Later discovered to have a real relevance bug, see
-   item 8 below — fixed same session, just not yet committed as part of this second fix.)
-2. **Roadmap reconciliation** — `IMPLEMENTATION_ROADMAP.md` rewritten with real per-item status.
-3. **Escalation/confidence bug fix** — committed.
-4. **3 real bugs**: anonymous-guest data leak (SECURITY), false-positive knowledge match ("check my
-   orders" hijacked by an unrelated Pricing chunk), chatbot handoff had no error handling. Committed.
-5. **Icon + base_setup dependency fixes**. Committed.
-6. **Phase 0 completion**: queue race condition (`FOR UPDATE SKIP LOCKED`), WhatsApp enable check.
-   Committed.
-7. **Phase 1 — all 10 items**, done at user's request ("1" → "fix all one by one"):
-   categories, rich-text replies (Html field, safe since delivery already strips to plain text),
-   configurable LLM timeout, answer cache (deliberately narrow — only `general_question`+`none`-action
-   replies, never customer-specific data), closing message, offline/business-hours message
-   (`resource.calendar`, added to manifest depends), promote-to-quick-answer, direct-lookup hard bypass
-   (deliberately narrow — only bare reference numbers), quick-reply chip buttons (new frontend JS,
-   `quick_reply_patch.js`/`.xml`), multi-language quick answers (`translate=True`).
-8. **CRITICAL: found and fixed the test-registration gap** (see warning above) — this surfaced 9 real
-   failures, most importantly a genuine full-text-search relevance bug live since commit #1: realistic
-   multi-word queries were silently failing because `plainto_tsquery` ANDs every word using Postgres's
-   own stopword list, not this module's custom one. Fixed by reusing `_tokenize_query` (OR-joined). Also
-   fixed: raw-SQL-doesn't-see-uncommitted-ORM-writes (added `flush_all()` in two places), a real
-   `set_param("", ...)` deletes-the-row footgun (added a proper enabled/disabled boolean instead of
-   relying on blank text), plus several test-only bugs (Odoo 19 field renames, `ir.ui.menu.search()` not
-   enforcing visibility, `TransactionCase` forbidding `cr.commit()`).
-9. **Deferred at user's request**: agent-facing chat view improvements (Phase 6 territory) — user flagged
-   the human support team's web chat view as "not optimal," confirmed this is a separate follow-up, not
-   part of Phase 1.
-
-Full technical detail on everything: `Development/Odoo/Mistakes/pways_ai_callcenter_ledger.md` (read the
-TOP entry first — the test-registration one — before any earlier entry).
-
-**Test suite progression**: 83 → 85 → 89 → 92 → 94 (all these counts were under-reporting due to the
-registration bug) → **126 real tests, 0 failed, 0 error(s)**, confirmed via a loop checking every
-`tests/*.py` file has a matching `__init__.py` import.
+Single branch: `master`. No remote configured (confirmed empty `git remote -v`); `gh` is authenticated
+as `Kashyap-001` but the user explicitly chose local-merge-only, no GitHub repo, when asked on
+2026-07-20. Latest commit: `1181fee` — Phase 2 batch. Task branches from the 2026-07-16 session were
+merged in and deleted same day at user's request.
 
 ## Roadmap status
-**47 DONE / 28 PARTIAL / 73 MISSING of 148 items.** Phase 0 (Stability) and Phase 1 (Quick Answers) are
-both 100% complete. Full detail: `IMPLEMENTATION_ROADMAP.md`, vault memory
-`project_roadmap_reconciliation.md`.
+**51 DONE / 27 PARTIAL / 70 MISSING of 148 items.** Phase 0 (Stability), Phase 1 (Quick Answers), and
+Phase 2 (Knowledge base, 6/8 — the other 2 skipped by deliberate design) are all fully resolved. Full
+detail: `IMPLEMENTATION_ROADMAP.md`.
 
-## Not yet done (unrelated, deferred from prior sessions — still open)
-- LLM provider dispatch tests for Google Gemini specifically (no tool-calling, zero test coverage).
-- Mocking the real LLM API calls in the pre-existing test suite (some classes are slow/costly).
-- Real-API embeddings verification (blocked — this dev DB's only provider, `opencode`, is chat-only).
-- Agent-facing chat view improvements (Phase 6, explicitly deferred this session — ask user for specifics
-  on what feels "not optimal" before starting).
+## This session's work (2026-07-20)
+Continued straight from the 2026-07-16 session (Phase 0+1 already done/committed at start of this one).
+1. Merged `task/20260716-escalation-confidence-fix` into `master` (local only), deleted both task
+   branches at user's request.
+2. **Phase 2 — Knowledge base**, 4 items built, 2 skipped:
+   - **2.5 Per-team knowledge scoping**: `team_id` m2o on `knowledge.document`. New shared
+     `_availability_domain()` helper in `knowledge_chunk.py` centralizes company+team+expiry filtering
+     across all 5 ORM search entry points.
+   - **2.6 Versioning & expiry**: `expiry_date`/`version` fields; expired docs auto-excluded everywhere.
+   - **Real bug found while wiring 2.5/2.6**: `_fts_scores()` (the raw-SQL full-text-search path from
+     2026-07-16) completely bypassed the ORM domain — it only filtered `company_id`, so a team-restricted
+     or expired document's chunk could still surface via the FTS-only-match path. Fixed by adding the
+     same conditions directly to the raw SQL. Same bug class as the 2026-07-16 anonymous-guest-data-leak
+     fix (secondary/bypass path not covered by the primary check).
+   - **2.7 Bulk CSV import**: new `wizards/knowledge_qa_import_wizard.py` — thin CSV→markdown translator
+     that feeds the *existing* Q&A markdown pipeline, no new extraction logic. Export needs no code —
+     Odoo's native list-view export already covers it.
+   - **2.8 Prompt template picker**: 3 canned system-prompt presets (generic/retail/support) + "Apply
+     Preset" button in Settings.
+   - **2.3 (website/URL ingestion) and 2.4 (PDF/DOCX) deliberately skipped** — both conflict with the
+     2026-07-14 standing decision that knowledge ingestion is markdown-only by design (HTML/PDF parsing
+     was explicitly deleted, not deferred). Confirmed with user via AskUserQuestion before touching
+     anything, rather than assuming either direction.
+3. **14 new tests** across 3 new files (`test_knowledge_scoping.py`, `test_knowledge_qa_import.py`,
+   `test_prompt_templates.py`), all registered in `tests/__init__.py` immediately (per the gotcha above).
+   Full regression after every sub-step, final: `0 failed, 0 error(s) of 140 tests`.
+4. Full ledger detail: `Development/Odoo/Mistakes/pways_ai_callcenter_ledger.md` (top entry).
 
 ## Dev server
-Running on port 1900, confirmed 200 on `/web/login`. Restarted many times this session — always ask
-before killing it; the user sometimes restarts it manually too. Watch out: one live-verification shell
-script this session briefly left `pways_ai_callcenter.enabled = False` in the DB before being caught and
-reset — always double check config state left behind by verification scripts before handing back control.
+Running on port 1900 (`-d pways_ai_callcenter`), separate from the unrelated systemd Odoo 19 instance on
+port 8069/db `default`. This session's `-u`/`--test-enable` runs used a separate one-off process on port
+8169 against the same `pways_ai_callcenter` DB rather than touching the running dev server — no restart
+needed, no risk to the user's own session. The dev server's in-memory registry won't know about the new
+`team_id`/`version`/`expiry_date` fields or the new wizard until it's restarted.
+
+## Not yet done
+- Phase 3+ of the roadmap (AI engine improvements, Live Chat experience, WhatsApp/omnichannel, Agent
+  workspace, Ticketing/CRM, Automation, Analytics — 100% missing, Security/compliance — 100% missing).
+- Agent-facing chat view improvements (Phase 6) — user flagged the human support team's web chat view as
+  "not optimal" back on 2026-07-16, still deferred; ask for specifics before starting.
+- LLM provider dispatch tests for Google Gemini specifically (no tool-calling, zero coverage).
+- Real-API embeddings verification (blocked — active provider `opencode` is chat-only).
 
 ## Next
-1. **Merge/PR the task branch to `main`** — not done yet, everything is still sitting on
-   `task/20260716-escalation-confidence-fix`. Ask user before opening a PR or merging.
-2. **Agent chat view improvements** (Phase 6) — deferred, need to ask what specifically feels
-   non-optimal about the current support team web chat view before starting.
-3. After that: Phase 2+ of the roadmap, or the real deferred backlog above.
+1. Restart the dev server (port 1900) if the user wants to see the new fields/wizard live in the UI —
+   not done this session, ask first per standing practice.
+2. Pick the next roadmap phase, or the agent-chat-view follow-up, or the deferred backlog above.
