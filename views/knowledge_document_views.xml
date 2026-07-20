@@ -35,6 +35,8 @@
                        decoration-danger="state == 'error'"/>
                 <field name="chunk_count" string="Sections"/>
                 <field name="char_count"/>
+                <field name="team_id" optional="hide"/>
+                <field name="expiry_date" optional="hide"/>
                 <field name="company_id" groups="base.group_multi_company"/>
                 <field name="active" column_invisible="True"/>
             </list>
@@ -88,6 +90,11 @@
                             <field name="char_count"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                             <field name="active"/>
+                        </group>
+                        <group string="Scope &amp; Lifecycle">
+                            <field name="team_id"/>
+                            <field name="version" placeholder="e.g. v2, 2026-Q3"/>
+                            <field name="expiry_date"/>
                         </group>
                     </group>
                     <div class="alert alert-info" role="alert">
@@ -150,12 +157,16 @@
                 <field name="category"/>
                 <field name="tag_ids"/>
                 <field name="filename"/>
+                <field name="team_id"/>
                 <filter string="Ready" name="ready" domain="[('state', '=', 'ready')]"/>
                 <filter string="Error" name="error" domain="[('state', '=', 'error')]"/>
                 <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
+                <filter string="Expired" name="expired"
+                        domain="[('expiry_date', '&lt;', context_today().strftime('%Y-%m-%d'))]"/>
                 <group>
                     <filter string="Category" name="group_category" context="{'group_by': 'category'}"/>
                     <filter string="Tag" name="group_tag" context="{'group_by': 'tag_ids'}"/>
+                    <filter string="Team" name="group_team" context="{'group_by': 'team_id'}"/>
                     <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
                 </group>
             </search>

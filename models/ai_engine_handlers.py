@@ -118,10 +118,11 @@ class AICallcenterEngine(models.AbstractModel):
         if not config.get("knowledge_enabled") or not config.get("knowledge_direct_enabled", True):
             return False
 
+        team_id = int(config["support_team_id"]) if config.get("support_team_id") else None
         option_chunk = (
             self.env["ai.callcenter.knowledge.chunk"]
             .sudo()
-            .find_option_match(body, company_id=self.env.company.id)
+            .find_option_match(body, company_id=self.env.company.id, team_id=team_id)
         )
         if not option_chunk:
             return False
@@ -158,16 +159,22 @@ class AICallcenterEngine(models.AbstractModel):
 
         chunk_model = self.env["ai.callcenter.knowledge.chunk"].sudo()
         company_id = self.env.company.id
+        team_id = int(config["support_team_id"]) if config.get("support_team_id") else None
         min_score = max(1, int(config.get("knowledge_direct_min_score") or 3))
 
-        chunk = chunk_model.find_qa_match(body, company_id=company_id, min_score=min_score)
+        chunk = chunk_model.find_qa_match(
+            body, company_id=company_id, min_score=min_score, team_id=team_id
+        )
         if not chunk and chunk_model._looks_like_customer_question(body):
-            chunk = chunk_model.find_qa_match(body, company_id=company_id, min_score=3)
+            chunk = chunk_model.find_qa_match(
+                body, company_id=company_id, min_score=3, team_id=team_id
+            )
         if not chunk:
             chunk, score = chunk_model.find_best_match(
                 body,
                 company_id=company_id,
                 min_score=min_score,
+                team_id=team_id,
             )
         if not chunk:
             return False

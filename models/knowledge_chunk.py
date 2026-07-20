@@ -335,19 +335,35 @@ class AICallcenterKnowledgeChunk(models.Model):
         })
 
     @api.model
-    def _qa_base_domain(self, company_id=None):
+    def _availability_domain(self, company_id=None, team_id=None):
+        """Extra domain leaves shared by every knowledge search: company/team scoping
+        (blank on the document = visible to all) and expiry."""
+        domain = []
+        if company_id:
+            domain.append(("document_id.company_id", "in", [company_id, False]))
+        if team_id:
+            domain.append(("document_id.team_id", "in", [team_id, False]))
+        today = fields.Date.context_today(self)
+        domain += [
+            "|",
+            ("document_id.expiry_date", "=", False),
+            ("document_id.expiry_date", ">=", today),
+        ]
+        return domain
+
+    @api.model
+    def _qa_base_domain(self, company_id=None, team_id=None):
         domain = [
             ("document_id.active", "=", True),
             ("document_id.state", "=", "ready"),
             ("chunk_type", "=", "qa"),
             ("document_id.content_type", "in", ["qa", "mcq"]),
         ]
-        if company_id:
-            domain.append(("document_id.company_id", "in", [company_id, False]))
+        domain += self._availability_domain(company_id=company_id, team_id=team_id)
         return domain
 
     @api.model
-    def find_option_match(self, query, company_id=None):
+    def find_option_match(self, query, company_id=None, team_id=None):
         """Match customer message to a knowledge options menu entry."""
         msg = self._normalize_option_message(query)
         if not msg:
@@ -359,8 +375,7 @@ class AICallcenterKnowledgeChunk(models.Model):
             ("document_id.content_type", "=", "options"),
             ("chunk_type", "=", "option"),
         ]
-        if company_id:
-            domain.append(("document_id.company_id", "in", [company_id, False]))
+        domain += self._availability_domain(company_id=company_id, team_id=team_id)
 
         chunks = self.search(domain, order="document_id, sequence, id")
         if not chunks:
@@ -428,11 +443,12 @@ class AICallcenterKnowledgeChunk(models.Model):
         return None
 
     @api.model
-    def find_qa_by_number(self, number, company_id=None):
+    def find_qa_by_number(self, number, company_id=None, team_id=None):
         if not number:
             return self.browse()
         return self.search(
-            self._qa_base_domain(company_id=company_id) + [("option_key", "=", str(number))],
+            self._qa_base_domain(company_id=company_id, team_id=team_id)
+            + [("option_key", "=", str(number))],
             order="document_id desc, id desc",
             limit=1,
         )
@@ -484,9 +500,9 @@ class AICallcenterKnowledgeChunk(models.Model):
         return score
 
     @api.model
-    def _rank_qa_candidates(self, query, company_id=None):
+    def _rank_qa_candidates(self, query, company_id=None, team_id=None):
         tokens = self._tokenize_query(query)
-        domain = self._qa_base_domain(company_id=company_id)
+        domain = self._qa_base_domain(company_id=company_id, team_id=team_id)
 
         if tokens:
             or_domain = ["|"] * (len(tokens) * 2 - 1)
@@ -527,7 +543,7 @@ class AICallcenterKnowledgeChunk(models.Model):
         return self.browse()
 
     @api.model
-    def find_qa_match(self, query, company_id=None, min_score=5):
+    def find_qa_match(self, query, company_id=None, min_score=5, team_id=None):
         """Match a customer question to a Q&A or MCQ knowledge chunk."""
         query = (query or "").strip()
         if not query:
@@ -535,18 +551,20 @@ class AICallcenterKnowledgeChunk(models.Model):
 
         number = self._extract_question_number(query)
         if number:
-            by_number = self.find_qa_by_number(number, company_id=company_id)
+            by_number = self.find_qa_by_number(number, company_id=company_id, team_id=team_id)
             if by_number:
                 return by_number
 
-        scored = self._rank_qa_candidates(query, company_id=company_id)
+        scored = self._rank_qa_candidates(query, company_id=company_id, team_id=team_id)
         return self._pick_confident_qa_match(scored, min_score=min_score, query=query)
 
     @api.model
-    def find_best_match(self, query, company_id=None, min_score=3):
+    def find_best_match(self, query, company_id=None, min_score=3, team_id=None):
         """Return the single best chunk and its score if it meets min_score."""
         if self._looks_like_customer_question(query):
-            qa_chunk = self.find_qa_match(query, company_id=company_id, min_score=min_score)
+            qa_chunk = self.find_qa_match(
+                query, company_id=company_id, min_score=min_score, team_id=team_id
+            )
             if qa_chunk:
                 return qa_chunk, 100
 
@@ -559,8 +577,7 @@ class AICallcenterKnowledgeChunk(models.Model):
             ("document_id.state", "=", "ready"),
             ("chunk_type", "in", ["text", "qa"]),
         ]
-        if company_id:
-            domain.append(("document_id.company_id", "in", [company_id, False]))
+        domain += self._availability_domain(company_id=company_id, team_id=team_id)
 
         if len(tokens) == 1:
             domain.extend([
@@ -603,7 +620,7 @@ class AICallcenterKnowledgeChunk(models.Model):
         return best_chunk, best_score
 
     @api.model
-    def _fts_scores(self, query, company_id=None, limit=500):
+    def _fts_scores(self, query, company_id=None, team_id=None, limit=500):
         """Return {chunk_id: ts_rank} via Postgres native full-text search.
 
         Catches paraphrases the ilike/token scorer misses (e.g. "how much to deliver"
@@ -633,17 +650,21 @@ class AICallcenterKnowledgeChunk(models.Model):
               AND d.state = 'ready'
               AND c.chunk_type IN ('text', 'qa')
               AND c.fts @@ to_tsquery('english', %(query)s)
+              AND (d.expiry_date IS NULL OR d.expiry_date >= CURRENT_DATE)
         """
         params = {"query": tsquery, "limit": limit}
         if company_id:
             sql += " AND (d.company_id IS NULL OR d.company_id = %(company_id)s)"
             params["company_id"] = company_id
+        if team_id:
+            sql += " AND (d.team_id IS NULL OR d.team_id = %(team_id)s)"
+            params["team_id"] = team_id
         sql += " ORDER BY rank DESC LIMIT %(limit)s"
         self.env.cr.execute(sql, params)
         return {row[0]: row[1] for row in self.env.cr.fetchall()}
 
     @api.model
-    def search_relevant(self, query, limit=8, company_id=None):
+    def search_relevant(self, query, limit=8, company_id=None, team_id=None):
         """Return the best-matching knowledge sections for a customer question.
 
         Combines three free signals, each additive, none requiring a vector DB or a
@@ -659,8 +680,7 @@ class AICallcenterKnowledgeChunk(models.Model):
             ("document_id.state", "=", "ready"),
             ("chunk_type", "in", ["text", "qa"]),
         ]
-        if company_id:
-            domain.append(("document_id.company_id", "in", [company_id, False]))
+        domain += self._availability_domain(company_id=company_id, team_id=team_id)
 
         # chunk_id -> [keyword_score, semantic_similarity, fts_rank, chunk]
         scored = {}
@@ -691,7 +711,7 @@ class AICallcenterKnowledgeChunk(models.Model):
                 if kw_score:
                     scored[chunk.id] = [kw_score, 0.0, 0.0, chunk]
 
-        fts_scores = self._fts_scores(query, company_id=company_id)
+        fts_scores = self._fts_scores(query, company_id=company_id, team_id=team_id)
         if fts_scores:
             missing_ids = [cid for cid in fts_scores if cid not in scored]
             chunks_by_id = {c.id: c for c in self.browse(missing_ids).exists()} if missing_ids else {}

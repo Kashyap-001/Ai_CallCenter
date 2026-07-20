@@ -41,6 +41,9 @@
     <menuitem id="menu_knowledge_documents" name="Knowledge Documents" parent="menu_ai_callcenter_config"
               action="action_knowledge_document" sequence="8"
               groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+    <menuitem id="menu_knowledge_qa_import_wizard" name="Bulk Import Q&amp;A (CSV)" parent="menu_ai_callcenter_config"
+              action="action_knowledge_qa_import_wizard" sequence="8"
+              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_data_access" name="AI Data Access" parent="menu_ai_callcenter_config"
               action="action_data_access" sequence="7"
               groups="pways_ai_callcenter.group_ai_callcenter_manager"/>

@@ -80,7 +80,14 @@
                         </setting>
                         <setting string="Business Knowledge / System Prompt" invisible="not ai_cc_enabled">
                             <div class="content-group">
-                                <field name="ai_cc_system_prompt" widget="text" class="w-100" colspan="2"/>
+                                <div class="row mt8">
+                                    <label for="ai_cc_prompt_template_choice" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_prompt_template_choice" class="col-lg-6"/>
+                                    <button name="action_apply_prompt_template" type="object"
+                                            string="Apply Preset" class="btn-secondary col-lg-3"
+                                            confirm="This overwrites the prompt text below with the selected preset. Continue?"/>
+                                </div>
+                                <field name="ai_cc_system_prompt" widget="text" class="w-100 mt8" colspan="2"/>
                                 <div class="text-muted mt8">
                                     Business description, tone of voice, policies and rules the AI must follow.
                                 </div>

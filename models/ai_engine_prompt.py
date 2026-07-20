@@ -190,10 +190,13 @@ class AICallcenterEngine(models.AbstractModel):
         limit = max(1, min(int(config.get("knowledge_chunk_limit") or 8), 20))
         rerank_enabled = config.get("knowledge_llm_rerank_enabled")
         fetch_limit = limit * 3 if rerank_enabled else limit
+        team_id = int(config["support_team_id"]) if config.get("support_team_id") else None
         chunks = (
             self.env["ai.callcenter.knowledge.chunk"]
             .sudo()
-            .search_relevant(body_text, limit=fetch_limit, company_id=self.env.company.id)
+            .search_relevant(
+                body_text, limit=fetch_limit, company_id=self.env.company.id, team_id=team_id
+            )
         )
         if not chunks:
             return "None"

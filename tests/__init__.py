@@ -6,10 +6,13 @@ from . import test_escalation_flow
 from . import test_fulltext_search
 from . import test_heading_chunking
 from . import test_knowledge_pdf
+from . import test_knowledge_qa_import
+from . import test_knowledge_scoping
 from . import test_livechat_multi_message
 from . import test_llm_rerank
 from . import test_menu_security
 from . import test_phase1_features
+from . import test_prompt_templates
 from . import test_queue_locking
 from . import test_response_priority
 from . import test_semantic_search

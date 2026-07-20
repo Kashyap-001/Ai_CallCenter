@@ -4,16 +4,17 @@
 **Not** tied to insurance, banking, or any single vertical.
 
 **Current module version:** 19.0.2.2.0  
-**Last updated:** 2026-07-16 (full code reconciliation — see below)
+**Last updated:** 2026-07-20 (Phase 2 batch — see below)
 
 ---
 
-## Reconciliation status (2026-07-16)
+## Reconciliation status (2026-07-16, Phase 2 items updated 2026-07-20)
 
 Every item below was checked against the actual code, not assumed from this doc's prior (2026-07-09, never-updated) state. Legend: ✅ DONE · 🟡 PARTIAL · ⬜ MISSING.
 
-**Totals: 47 DONE / 28 PARTIAL / 73 MISSING of 148 tracked items (~32% / 19% / 49%), updated 2026-07-16.
-Phase 0 (12/12) and Phase 1 (15/15) are now both fully complete.**
+**Totals: 51 DONE / 27 PARTIAL / 70 MISSING of 148 tracked items, updated 2026-07-20.
+Phase 0 (12/12), Phase 1 (15/15), and Phase 2 (6/8, the remaining 2 missing by deliberate design) are now
+fully resolved.**
 
 Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/pivot views anywhere in the module. **Phase 11 (Security/compliance) is 100% missing** — no row-level `ir.rule` records, no PII redaction, no encrypted secrets, no data retention. **Phase 6 (Agent workspace)** is almost entirely missing — no dashboard, no takeover action, no SLA timers. Biggest pleasant surprise: **Phase 12.3 (MCP/tool-calling)** is done and *more* capable than the roadmap envisioned — real agentic tool-calling for 6 of 7 LLM providers, not a stub.
 
@@ -220,12 +221,12 @@ Customer message
 |---|---|---------|-------------|------------|
 | 2.1 | ✅ DONE — `knowledge_document.py` + `knowledge_tag.py` + `tag_ids` m2m | **Structured knowledge articles** | Title, body, tags, channel, company | All |
 | 2.2 | ✅ DONE — `ai_engine_prompt.py:_build_knowledge_snippet` calls `search_relevant` pre-LLM | **Knowledge search before LLM** | Match question → inject top articles | All |
-| 2.3 | ⬜ MISSING — no `website.page`/URL sync | **Website / documentation URL ingestion** | Sync from `website.page` or external URLs | SaaS, eCommerce |
+| 2.3 | ⬜ MISSING (by design, 2026-07-20) — conflicts with the markdown-only ingestion decision (HTML parsing deliberately deleted 2026-07-14); user confirmed skip over reversing that decision | **Website / documentation URL ingestion** | Sync from `website.page` or external URLs | SaaS, eCommerce |
 | 2.4 | ⬜ MISSING (by design, 2026-07-14) — PDF/DOCX/HTML/RTF extraction deliberately deleted, markdown-only | **Attachment knowledge** | PDF/text upload (future RAG) | Legal, technical |
-| 2.5 | ⬜ MISSING — only `company_id` scoping, no `team_id` | **Per-team knowledge** | Sales vs support see different article sets | B2B, enterprise |
-| 2.6 | ⬜ MISSING — no expiry/version/audit fields | **Knowledge versioning & expiry** | Mark articles outdated; audit trail | Regulated industries |
-| 2.7 | ⬜ MISSING — markdown upload only, no CSV path | **Import/export knowledge** | CSV/Excel bulk load of FAQs | Fast onboarding |
-| 2.8 | 🟡 PARTIAL — `templates/system_prompt_template.md` + 2 knowledge templates exist as downloadable files, no in-app preset picker | **System prompt templates** | Preset prompt packs — user picks, customizes | All |
+| 2.5 | ✅ DONE (2026-07-20) — `team_id` m2o on `knowledge.document`, filtered in `_availability_domain` across every search entry point incl. the raw-SQL FTS path | **Per-team knowledge** | Sales vs support see different article sets | B2B, enterprise |
+| 2.6 | ✅ DONE (2026-07-20) — `expiry_date`/`version` fields on `knowledge.document`, expired docs auto-excluded from every search path | **Knowledge versioning & expiry** | Mark articles outdated; audit trail | Regulated industries |
+| 2.7 | ✅ DONE (2026-07-20) — `wizards/knowledge_qa_import_wizard.py`: paste/upload CSV → generates the existing Q&A markdown format → existing pipeline processes it. Export already covered by Odoo's native list-view export, no code needed | **Import/export knowledge** | CSV/Excel bulk load of FAQs | Fast onboarding |
+| 2.8 | ✅ DONE (2026-07-20) — `ai_cc_prompt_template_choice` Selection + "Apply Preset" button in Settings, 3 canned prompts (generic/retail/support) | **System prompt templates** | Preset prompt packs — user picks, customizes | All |
 
 ---
 

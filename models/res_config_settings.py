@@ -20,6 +20,24 @@ DEFAULT_OFFLINE_MESSAGE = (
     "Our team is currently offline, but I'm still here and happy to help!"
 )
 
+SYSTEM_PROMPT_TEMPLATES = {
+    "generic": DEFAULT_SYSTEM_PROMPT,
+    "retail": (
+        "You are a friendly retail customer service assistant. "
+        "Help customers find products, check stock and pricing, track orders, and handle "
+        "returns/exchanges questions. Always confirm product names/variants before quoting "
+        "a price. Use the Odoo product and order data provided to you — never guess prices "
+        "or availability. Be warm, concise, and complete within the reply character limit."
+    ),
+    "support": (
+        "You are a technical support assistant. Diagnose the customer's issue clearly "
+        "before proposing a fix. Ask one clarifying question at a time if the problem is "
+        "ambiguous. Use the ticket/knowledge data provided to you rather than guessing at a "
+        "solution. If you cannot resolve the issue confidently, say so and hand off to a "
+        "human agent rather than speculating."
+    ),
+}
+
 
 class ResConfigSettings(models.TransientModel):
     _inherit = ["res.config.settings"]
@@ -210,6 +228,23 @@ class ResConfigSettings(models.TransientModel):
         help="Describe your business, policies, and tone of voice. "
              "The AI must only answer from this text plus Odoo knowledge, products, and tickets.",
     )
+    ai_cc_prompt_template_choice = fields.Selection(
+        [
+            ("generic", "Generic"),
+            ("retail", "Retail / eCommerce"),
+            ("support", "Technical Support"),
+        ],
+        string="Prompt Preset",
+        default="generic",
+        help="Pick a starting-point preset, then customize the prompt below to your business. "
+             "Applying a preset overwrites the current prompt text (not saved until you click Save).",
+    )
+
+    def action_apply_prompt_template(self):
+        self.ensure_one()
+        self.ai_cc_system_prompt = SYSTEM_PROMPT_TEMPLATES.get(
+            self.ai_cc_prompt_template_choice, DEFAULT_SYSTEM_PROMPT
+        )
     ai_cc_confidence_threshold = fields.Float(
         string="Escalation Confidence Threshold",
         default=0.55,

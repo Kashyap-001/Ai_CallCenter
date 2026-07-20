@@ -125,6 +125,19 @@ class AICallcenterKnowledgeDocument(models.Model):
     company_id = fields.Many2one(
         "res.company", default=lambda self: self.env.company,
     )
+    team_id = fields.Many2one(
+        "ai.callcenter.support.team",
+        string="Team",
+        help="Restrict this document to a specific support team. Leave blank to make it "
+             "visible regardless of which team is configured.",
+    )
+    version = fields.Char(
+        help="Optional free-text version label for your own tracking (e.g. v2, 2026-Q3).",
+    )
+    expiry_date = fields.Date(
+        help="After this date the document is automatically excluded from AI knowledge "
+             "search, even though it stays visible/editable here. Leave blank to never expire.",
+    )
     is_auto_learned = fields.Boolean(
         default=False,
         help="System-managed document holding knowledge auto-learned from verified "

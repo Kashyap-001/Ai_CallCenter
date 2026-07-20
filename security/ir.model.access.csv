@@ -32,3 +32,4 @@ access_ai_callcenter_answer_cache_user,ai.callcenter.answer.cache.user,model_ai_
 access_ai_callcenter_answer_cache_manager,ai.callcenter.answer.cache.manager,model_ai_callcenter_answer_cache,group_ai_callcenter_manager,1,1,1,1
 access_ai_callcenter_data_access_user,ai.callcenter.data.access.user,model_ai_callcenter_data_access,group_ai_callcenter_user,1,0,0,0
 access_ai_callcenter_data_access_manager,ai.callcenter.data.access.manager,model_ai_callcenter_data_access,group_ai_callcenter_manager,1,1,1,1
+access_ai_callcenter_knowledge_qa_import_wizard,ai.callcenter.knowledge.qa.import.wizard,model_ai_callcenter_knowledge_qa_import_wizard,group_ai_callcenter_manager,1,1,1,1
