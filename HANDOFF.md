@@ -1,7 +1,7 @@
 # HANDOFF — pways_ai_callcenter
 
-**Updated:** 2026-07-20 — Phase 2 (Knowledge base) complete and committed. Working tree clean, on
-`master` (no other branches). `/loop 30m` active, refreshes this file every 30 min or immediately once
+**Updated:** 2026-07-20 — Phase 3 (AI engine improvements) complete and committed. Working tree clean,
+on `master` (no other branches). `/loop 30m` active, refreshes this file every 30 min or immediately once
 real work starts.
 
 ## ⚠️ Standing gotcha — always check this before trusting a "tests passed" claim
@@ -11,60 +11,64 @@ does NOT scan the `tests/` directory for `test_*.py` files. Guard:
 (Got bitten by this for hours on 2026-07-16 — full detail in the ledger's top entry from that date.)
 
 ## Current branch/git state
-Single branch: `master`. No remote configured (confirmed empty `git remote -v`); `gh` is authenticated
-as `Kashyap-001` but the user explicitly chose local-merge-only, no GitHub repo, when asked on
-2026-07-20. Latest commit: `1181fee` — Phase 2 batch. Task branches from the 2026-07-16 session were
-merged in and deleted same day at user's request.
+Single branch: `master`. No remote configured; local-merge-only by user's choice (2026-07-20). Latest
+commit: `959fb60` — Phase 3 batch.
 
 ## Roadmap status
-**51 DONE / 27 PARTIAL / 70 MISSING of 148 items.** Phase 0 (Stability), Phase 1 (Quick Answers), and
-Phase 2 (Knowledge base, 6/8 — the other 2 skipped by deliberate design) are all fully resolved. Full
-detail: `IMPLEMENTATION_ROADMAP.md`.
+**60 DONE / 21 PARTIAL / 67 MISSING of 148 items.** Phase 0, 1, 2 (6/8), and Phase 3 (9/10) all fully
+resolved. Full detail: `IMPLEMENTATION_ROADMAP.md`.
 
-## This session's work (2026-07-20)
-Continued straight from the 2026-07-16 session (Phase 0+1 already done/committed at start of this one).
-1. Merged `task/20260716-escalation-confidence-fix` into `master` (local only), deleted both task
-   branches at user's request.
-2. **Phase 2 — Knowledge base**, 4 items built, 2 skipped:
-   - **2.5 Per-team knowledge scoping**: `team_id` m2o on `knowledge.document`. New shared
-     `_availability_domain()` helper in `knowledge_chunk.py` centralizes company+team+expiry filtering
-     across all 5 ORM search entry points.
-   - **2.6 Versioning & expiry**: `expiry_date`/`version` fields; expired docs auto-excluded everywhere.
-   - **Real bug found while wiring 2.5/2.6**: `_fts_scores()` (the raw-SQL full-text-search path from
-     2026-07-16) completely bypassed the ORM domain — it only filtered `company_id`, so a team-restricted
-     or expired document's chunk could still surface via the FTS-only-match path. Fixed by adding the
-     same conditions directly to the raw SQL. Same bug class as the 2026-07-16 anonymous-guest-data-leak
-     fix (secondary/bypass path not covered by the primary check).
-   - **2.7 Bulk CSV import**: new `wizards/knowledge_qa_import_wizard.py` — thin CSV→markdown translator
-     that feeds the *existing* Q&A markdown pipeline, no new extraction logic. Export needs no code —
-     Odoo's native list-view export already covers it.
-   - **2.8 Prompt template picker**: 3 canned system-prompt presets (generic/retail/support) + "Apply
-     Preset" button in Settings.
-   - **2.3 (website/URL ingestion) and 2.4 (PDF/DOCX) deliberately skipped** — both conflict with the
-     2026-07-14 standing decision that knowledge ingestion is markdown-only by design (HTML/PDF parsing
-     was explicitly deleted, not deferred). Confirmed with user via AskUserQuestion before touching
-     anything, rather than assuming either direction.
-3. **14 new tests** across 3 new files (`test_knowledge_scoping.py`, `test_knowledge_qa_import.py`,
-   `test_prompt_templates.py`), all registered in `tests/__init__.py` immediately (per the gotcha above).
-   Full regression after every sub-step, final: `0 failed, 0 error(s) of 140 tests`.
-4. Full ledger detail: `Development/Odoo/Mistakes/pways_ai_callcenter_ledger.md` (top entry).
+## This session's work (2026-07-20), in order
+1. Merged the 2026-07-16 task branch into `master` (local only), deleted both task branches.
+2. **Phase 2 — Knowledge base**: 2.5 per-team scoping, 2.6 expiry/version, 2.7 bulk CSV import wizard,
+   2.8 prompt template picker. 2.3/2.4 skipped (conflict with the markdown-only ingestion decision).
+   Found+fixed a real bug: the full-text-search raw SQL bypassed team/expiry scoping entirely.
+3. **Phase 3 — AI engine improvements**, 9/10 items (3.6 appointment/calendar booking deferred — bigger,
+   more vertical-specific, user chose a dedicated future session):
+   - **3.3** Catalog matching now also checks `default_code`/`barcode`, not just `name`.
+   - **3.4** Verified empirically (no code needed) that Odoo core's own computed fields already apply
+     the customer's pricelist to AI-drafted quotes — the roadmap's "MISSING" tag was stale/unverified.
+   - **3.5** New default `create_lead` data-access config (the action was already fully generic).
+   - **3.7** Intent-based team routing via `support.team.intent_keys`, falls back to the single fixed
+     team when unset.
+   - **3.8** Sentiment now stored per AI turn (was conversation-level only); new setting force-escalates
+     after N consecutive negative turns.
+   - **3.9** Daily LLM call budget cap, atomic date-keyed counter, hands off to human once exceeded.
+   - **3.11** Optional LLM-generated handoff summary for agents, reuses existing `_call_llm` plumbing.
+   - **3.12** Optional livechat/whatsapp persona addendums to the system prompt.
+   - **3.13** New `channel._pways_ai_author_partner()` helper replaces ~7 hardcoded
+     `livechat_operator_id` call sites, opt-in via a new setting. Verified live (via `odoo-bin shell`)
+     that no self-loop bug exists today before scoping this down — Odoo enforces `livechat_operator_id`
+     NOT NULL at the DB level for livechat channels, so the blank-author scenario I initially worried
+     about is actually unreachable.
+4. **37 new tests** across `test_phase3_engine.py` (new) + `test_quote_pricelist.py` (new) + additions to
+   `test_catalog_snippet.py`/`test_data_access.py`. Full regression after every single item, final:
+   `0 failed, 0 error(s) of 166 tests`.
+5. Restarted the dev server (port 1900) once after Phase 2, `-u pways_ai_callcenter` — not yet restarted
+   again since Phase 3, so the running dev server doesn't have Phase 3's new fields/settings live yet.
+6. Full ledger detail: `Development/Odoo/Mistakes/pways_ai_callcenter_ledger.md` (top entries).
+7. One general Odoo gotcha logged to `Odoo-Mistakes.md`: `res.config.settings` fields with
+   `config_parameter=` must be a simple type (boolean/integer/float/char/selection/many2one/datetime) —
+   `Text` fields need the manual `get_values()`/`set_values()` pattern instead.
 
 ## Dev server
 Running on port 1900 (`-d pways_ai_callcenter`), separate from the unrelated systemd Odoo 19 instance on
-port 8069/db `default`. This session's `-u`/`--test-enable` runs used a separate one-off process on port
-8169 against the same `pways_ai_callcenter` DB rather than touching the running dev server — no restart
-needed, no risk to the user's own session. The dev server's in-memory registry won't know about the new
-`team_id`/`version`/`expiry_date` fields or the new wizard until it's restarted.
+port 8069/db `default`. Test runs this session used a separate one-off process on port 8169 against the
+same DB rather than touching the running dev server — restart needed before Phase 3's new
+settings/fields (daily budget cap, personas, intent routing, bot partner, handoff summary) are visible
+in the live UI.
 
 ## Not yet done
-- Phase 3+ of the roadmap (AI engine improvements, Live Chat experience, WhatsApp/omnichannel, Agent
-  workspace, Ticketing/CRM, Automation, Analytics — 100% missing, Security/compliance — 100% missing).
-- Agent-facing chat view improvements (Phase 6) — user flagged the human support team's web chat view as
-  "not optimal" back on 2026-07-16, still deferred; ask for specifics before starting.
+- **3.6** Appointment/calendar booking — deferred, needs its own session (availability logic, timezone
+  handling, bigger scope than the rest of Phase 3).
+- Phase 4+ of the roadmap (Live Chat experience, WhatsApp/omnichannel, Agent workspace, Ticketing/CRM,
+  Automation, Analytics — 100% missing, Security/compliance — 100% missing).
+- Agent-facing chat view improvements — user flagged the human support team's web chat view as "not
+  optimal" back on 2026-07-16, still deferred; ask for specifics before starting.
 - LLM provider dispatch tests for Google Gemini specifically (no tool-calling, zero coverage).
 - Real-API embeddings verification (blocked — active provider `opencode` is chat-only).
 
 ## Next
-1. Restart the dev server (port 1900) if the user wants to see the new fields/wizard live in the UI —
-   not done this session, ask first per standing practice.
-2. Pick the next roadmap phase, or the agent-chat-view follow-up, or the deferred backlog above.
+1. Restart the dev server if the user wants Phase 3's new settings live (daily budget cap, personas,
+   intent routing team field, bot partner identity, handoff summary) — ask first.
+2. Pick the next roadmap phase (4+), the deferred 3.6, the agent-chat-view follow-up, or the backlog above.
