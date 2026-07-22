@@ -6,9 +6,10 @@ was a Shadow DOM query issue, not a real limitation; redone properly and confirm
 Full regression `0 failed, 0 error(s) of 277 tests` (up from the 249 baseline). Dev server (port 1900)
 restarted and confirmed live. **Two real, previously-undiscovered bugs found and fixed along the way**
 (beyond the 35 planned findings — see below). Local embedding model feature and a live-tested prompt fix
-(both DONE earlier this session) are described further down. Working tree has real diffs across ~25
-files (not committed to git — ask before committing). On `master` (no other branches). `/loop 30m` active
-(cron job `b2837be7`).
+(both DONE earlier this session) are described further down. **Committed as one commit: `e545d68`**
+("Add local embedding provider, tighten reply prompt, fix all 35 audit findings" — 46 files changed).
+Working tree clean. On `master` (no other branches, not pushed anywhere). `/loop 30m` active (cron job
+`b2837be7`).
 
 ## 2026-07-22: Phase 6 frontend JS — now FULLY verified live (was partial, now complete)
 User asked for the frontend check to actually be done properly. Found the real reason the earlier

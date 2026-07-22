@@ -3,7 +3,8 @@
 **Goal:** Build a complete, **industry-agnostic** live chat & messaging platform for Odoo 19 Community — suitable for retail, SaaS, healthcare, education, logistics, services, B2B, B2C, etc.  
 **Not** tied to insurance, banking, or any single vertical.
 
-**Current module version:** 19.0.2.2.0  
+**Current module version:** 19.0.1.0.0 (reset 2026-07-22 for the first real release — was 19.0.2.31.0
+after many incremental dev bumps)  
 **Last updated:** 2026-07-20 (Phase 8 batch — see below)
 
 ---

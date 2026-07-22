@@ -1,6 +1,6 @@
 {
     "name": "PWays AI Call Center (WhatsApp & Live Chat AI Agent)",
-    "version": "19.0.2.31.0",
+    "version": "19.0.1.0.0",
     "category": "Sales/CRM",
     "summary": "AI-powered customer representative for WhatsApp & Live Chat "
                 "that answers queries and auto-generates Quotations or Support Tickets.",
