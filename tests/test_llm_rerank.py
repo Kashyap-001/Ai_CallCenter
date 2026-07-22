@@ -12,6 +12,13 @@ class TestLlmRerank(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # Isolate from this shared dev DB's own live embedding settings (an admin may have
+        # semantic search on for real use) — this test suite is specifically about the
+        # LLM-rerank alternative and assumes plain keyword-based candidate ordering;
+        # real embedding generation on these throwaway "Section N" chunks would otherwise
+        # blend in a similarity score and silently change which candidate ranks first.
+        icp = cls.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.embedding_enabled", "False")
         cls.engine = cls.env["ai.callcenter.engine"]
         cls.document = cls.env["ai.callcenter.knowledge.document"].sudo().create({
             "name": "Rerank Test Doc",

@@ -112,6 +112,13 @@ class AICallcenterEngine(models.AbstractModel):
                 conversation.id,
                 partner.id,
             )
+            conversation.action_escalate()
+            self.env["ai.callcenter.message"].create({
+                "conversation_id": conversation.id,
+                "author_type": "ai",
+                "body": "Could not deliver reply: no WhatsApp phone number on file. Escalated to a human.",
+                "action_taken": "escalate_no_phone",
+            })
             return
         try:
             api.send_message(phone, reply)

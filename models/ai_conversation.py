@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import config as odoo_config
 
 _logger = logging.getLogger(__name__)
 
@@ -188,13 +189,24 @@ class AICallcenterConversation(models.Model):
         engine = self.env["ai.callcenter.engine"]
         recovery_text = "Are you still there? Let me know if you need anything else!"
         for conversation in candidates:
-            last_message = conversation.message_ids.sorted("id")[-1:] if conversation.message_ids else False
-            if not last_message or last_message.author_type != "ai":
-                continue
-            if engine._send_followup_reminder(
-                conversation, recovery_text, action_taken="abandonment_recovery"
-            ):
-                conversation.abandonment_recovery_sent = True
+            try:
+                last_message = (
+                    conversation.message_ids.sorted("id")[-1:] if conversation.message_ids else False
+                )
+                if not last_message or last_message.author_type != "ai":
+                    continue
+                if engine._send_followup_reminder(
+                    conversation, recovery_text, action_taken="abandonment_recovery"
+                ):
+                    conversation.abandonment_recovery_sent = True
+            except Exception:
+                _logger.exception(
+                    "AI Call Center: failed to send abandonment-recovery nudge for "
+                    "conversation %s", conversation.id,
+                )
+            finally:
+                if not odoo_config["test_enable"]:
+                    self.env.cr.commit()
 
     def action_mark_resolved(self):
         icp = self.env["ir.config_parameter"].sudo()
@@ -319,17 +331,21 @@ class AICallcenterConversation(models.Model):
                 self.env["ai.callcenter.webhook"].sudo().fire(
                     "escalate", rec._webhook_payload(), company_id=self.env.company.id
                 )
-            human_took_over = False
             if rec.channel_id and rec.channel_type == "livechat":
-                human_took_over = rec.channel_id._pways_handoff_to_human_agent(
+                # human_took_over used to gate the state write below - that's the bug:
+                # with no operator online, state never flipped to "escalated", so every
+                # later qualifying turn re-ran the once-per-escalation block above
+                # (webhook, server action, handoff summary) again. State now always
+                # flips once the once-per-escalation actions have run, matching the
+                # WhatsApp branch below - human_took_over still only gates whether the
+                # AI is force-deactivated on this channel via failure_escalation.
+                rec.channel_id._pways_handoff_to_human_agent(
                     message,
                     forward_operator=forward_operator,
                 )
                 if failure_escalation:
-                    rec.write({"state": "escalated"})
                     rec.channel_id.sudo()._pways_ai_deactivate()
-                elif human_took_over:
-                    rec.write({"state": "escalated"})
+                rec.write({"state": "escalated"})
             elif rec.channel_type == "whatsapp" and rec.partner_id:
                 engine = self.env["ai.callcenter.engine"]
                 if engine._within_whatsapp_window(rec):

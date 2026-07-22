@@ -342,6 +342,10 @@ class DiscussChannel(models.Model):
             "channel_id": self.id,
             "channel_type": "livechat",
             "body": plain_body,
+            # Capture the company that's actually correct right now (already resolved by
+            # Odoo's normal per-request/website routing) - defensive, don't rely solely
+            # on the field default once this call is wrapped in .sudo().
+            "company_id": self.env.company.id,
         })
         cron = self.env.ref("pways_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
         if cron:

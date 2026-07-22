@@ -61,7 +61,7 @@ class TestDailyBudget(TransactionCase):
     def setUp(self):
         super().setUp()
         icp = self.env["ir.config_parameter"].sudo()
-        self.today_key = f"pways_ai_callcenter.api_calls_{fields.Date.context_today(self.env['ai.callcenter.engine'])}"
+        self.today_key = f"pways_ai_callcenter.api_calls_{fields.Datetime.now().strftime('%Y%m%d')}"
         self.addCleanup(icp.set_param, self.today_key, "0")
 
     def test_unlimited_by_default(self):

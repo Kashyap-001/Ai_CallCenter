@@ -83,6 +83,14 @@
                                     <strong>AI Call Center → Configuration → AI Data Access</strong>.
                                     Add any model in the future without code changes.
                                 </div>
+                                <div class="mt8" invisible="not ai_cc_data_access_enabled">
+                                    <label for="ai_cc_partner_notes_access_enabled"/>
+                                    <field name="ai_cc_partner_notes_access_enabled"/>
+                                    <div class="text-muted mt4">
+                                        Off by default — this internal data is only protected by a prompt
+                                        instruction, not real access control.
+                                    </div>
+                                </div>
                                 <div class="row mt8">
                                     <label for="ai_cc_quote_approval_limit" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_quote_approval_limit" class="col-lg-9"/>
@@ -157,16 +165,34 @@
                                     </div>
                                 </div>
                                 <div class="row mt8" invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled">
+                                    <label for="ai_cc_embedding_provider" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_embedding_provider" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8"
+                                     invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled or ai_cc_embedding_provider != 'api'">
                                     <label for="ai_cc_embedding_api_url" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_embedding_api_url" class="col-lg-9"/>
                                 </div>
-                                <div class="row mt8" invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled">
+                                <div class="row mt8"
+                                     invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled or ai_cc_embedding_provider != 'api'">
                                     <label for="ai_cc_embedding_api_key" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_embedding_api_key" password="True" class="col-lg-9"/>
                                 </div>
-                                <div class="row mt8" invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled">
+                                <div class="row mt8"
+                                     invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled or ai_cc_embedding_provider != 'api'">
                                     <label for="ai_cc_embedding_model" class="col-lg-3 o_light_label"/>
                                     <field name="ai_cc_embedding_model" class="col-lg-9"/>
+                                </div>
+                                <div class="row mt8"
+                                     invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled or ai_cc_embedding_provider != 'local'">
+                                    <label for="ai_cc_embedding_model_local" class="col-lg-3 o_light_label"/>
+                                    <field name="ai_cc_embedding_model_local" class="col-lg-9"/>
+                                </div>
+                                <div class="text-muted mt4"
+                                     invisible="not ai_cc_knowledge_enabled or not ai_cc_embedding_enabled or ai_cc_embedding_provider != 'local'">
+                                    Runs on this server via the <code>fastembed</code> Python package (no API
+                                    key needed). The model downloads once on first use (or when you save this
+                                    setting) and is then cached; no per-message network call.
                                 </div>
                                 <div class="mt16" invisible="not ai_cc_knowledge_enabled">
                                     <label for="ai_cc_knowledge_llm_rerank_enabled"/>

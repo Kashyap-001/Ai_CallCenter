@@ -28,7 +28,7 @@ patch(Chatbot.prototype, {
         if (
             isAiAssistantActive(this.thread) ||
             this.forwarded ||
-            this.thread.notEq(message.thread) ||
+            this.thread?.notEq(message.thread) ||
             !this.currentStep?.expectAnswer
         ) {
             this.isProcessingAnswer = false;

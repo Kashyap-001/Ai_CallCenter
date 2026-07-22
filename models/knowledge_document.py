@@ -64,11 +64,6 @@ class AICallcenterKnowledgeDocument(models.Model):
         required=True,
         help="Upload a Markdown (.md) file that follows the format for the selected content type.",
     )
-    body_text = fields.Html(
-        string="Knowledge Text",
-        sanitize=False,
-        help="Deprecated — upload a Markdown (.md) file instead.",
-    )
     file_data = fields.Binary(
         string="Markdown File",
         attachment=True,
@@ -290,8 +285,18 @@ class AICallcenterKnowledgeDocument(models.Model):
             "answers",
         }
         lines = []
+        in_fence = False
         for line in (markdown_text or "").splitlines():
             stripped = line.strip()
+            if stripped.startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                # Inside a fenced code block: pass through verbatim, never treat a
+                # comment line as a heading/answer-marker just because it starts the
+                # same way one would.
+                lines.append(stripped)
+                continue
             if not stripped:
                 if lines and lines[-1]:
                     lines.append("")
@@ -425,7 +430,7 @@ class AICallcenterKnowledgeDocument(models.Model):
         return records
 
     def write(self, vals):
-        reprocess_keys = {"file_data", "filename", "body_text", "source_type", "content_type"}
+        reprocess_keys = {"file_data", "filename", "source_type", "content_type"}
         reprocess = (
             bool(reprocess_keys & set(vals))
             and not self.env.context.get("knowledge_skip_reprocess")
@@ -443,6 +448,22 @@ class AICallcenterKnowledgeDocument(models.Model):
         for doc in self:
             doc._process_document()
         return True
+
+    def action_regenerate_embeddings(self):
+        """Manager-only: re-embed this document's chunks — needed after switching the
+        embedding provider or model, since old vectors stay stored but stale (wrong
+        model/dimension) until each chunk is individually re-saved otherwise."""
+        self.mapped("chunk_ids")._refresh_embeddings()
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": _("Embeddings Regenerated"),
+                "message": _("%d section(s) re-embedded.", sum(len(d.chunk_ids) for d in self)),
+                "type": "success",
+                "sticky": False,
+            },
+        }
 
     def action_reset_draft(self):
         self.write({
@@ -1295,14 +1316,19 @@ class AICallcenterKnowledgeDocument(models.Model):
     @api.model
     def _split_by_h2(self, markdown_text):
         """Return [(heading, raw_body), ...] split at top-level '## ' lines (not '### ').
-        Empty list when the document has no '## ' headings at all."""
+        Empty list when the document has no '## ' headings at all. Tracks fenced code
+        blocks (```) so a comment line inside a code sample that happens to start with
+        '## ' is never mistaken for a real heading."""
         lines = (markdown_text or "").splitlines()
         sections = []
         heading = None
         body = []
         found = False
+        in_fence = False
         for line in lines:
-            if line.startswith("## "):
+            if line.strip().startswith("```"):
+                in_fence = not in_fence
+            if not in_fence and line.startswith("## "):
                 found = True
                 if heading is not None or body:
                     sections.append((heading or "", "\n".join(body)))

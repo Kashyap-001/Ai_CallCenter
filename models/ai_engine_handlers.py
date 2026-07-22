@@ -63,6 +63,7 @@ class AICallcenterEngine(models.AbstractModel):
             .lookup(
                 body, channel_type, config.get("answer_cache_ttl_hours"),
                 company_id=self.env.company.id,
+                lang=config.get("company_lang_code"),
             )
         )
         if not cached_reply:
@@ -163,11 +164,13 @@ class AICallcenterEngine(models.AbstractModel):
         min_score = max(1, int(config.get("knowledge_direct_min_score") or 3))
 
         chunk = chunk_model.find_qa_match(
-            body, company_id=company_id, min_score=min_score, team_id=team_id
+            body, company_id=company_id, min_score=min_score, team_id=team_id,
+            conversation=conversation,
         )
         if not chunk and chunk_model._looks_like_customer_question(body):
             chunk = chunk_model.find_qa_match(
-                body, company_id=company_id, min_score=3, team_id=team_id
+                body, company_id=company_id, min_score=min_score, team_id=team_id,
+                conversation=conversation,
             )
         if not chunk:
             chunk, score = chunk_model.find_best_match(

@@ -61,11 +61,17 @@ class AICallcenterAutomationRule(models.Model):
         return self.browse()
 
     def _apply(self, conversation):
-        """Run this rule's configured action against the matched conversation."""
+        """Run this rule's configured action against the matched conversation.
+
+        Deliberately has no "escalate" branch: the one real caller (ai_engine.py's
+        process_incoming_message) never calls _apply() for an escalate-type rule — it
+        defers to the shared action-dispatch block instead, so escalation only ever
+        happens once, through the one code path that also delivers the hand-off message.
+        A future caller invoking _apply() unconditionally for an escalate-type rule
+        should get a clear no-op here, not a second, uncoordinated escalate() call.
+        """
         self.ensure_one()
-        if self.action == "escalate":
-            conversation.action_escalate()
-        elif self.action == "server_action" and self.server_action_id:
+        if self.action == "server_action" and self.server_action_id:
             self.server_action_id.with_context(
                 active_model=conversation._name, active_id=conversation.id, active_ids=conversation.ids
             ).run()

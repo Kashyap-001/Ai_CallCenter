@@ -65,6 +65,23 @@ class TestAnswerCache(TransactionCase):
         found = self.Cache.lookup("What are your hours?", "whatsapp", 24, company_id=self.env.company.id)
         self.assertFalse(found)
 
+    def test_lookup_never_crosses_languages(self):
+        """A reply generated in one customer's language must never be served to a
+        different customer whose resolved language differs — even for the identical
+        question text on the identical channel."""
+        self.Cache.store(
+            "What are your hours?", "livechat", "Nous sommes ouverts de 9h à 17h",
+            company_id=self.env.company.id, lang="fr_FR",
+        )
+        found_en = self.Cache.lookup(
+            "What are your hours?", "livechat", 24, company_id=self.env.company.id, lang="en_US"
+        )
+        self.assertFalse(found_en)
+        found_fr = self.Cache.lookup(
+            "What are your hours?", "livechat", 24, company_id=self.env.company.id, lang="fr_FR"
+        )
+        self.assertEqual(found_fr, "Nous sommes ouverts de 9h à 17h")
+
     def test_lookup_respects_ttl(self):
         entry = self.Cache.store("Old question", "livechat", "old reply", company_id=self.env.company.id)
         # create_date is a protected magic field - .write() silently no-ops on it, so
@@ -100,8 +117,13 @@ class TestAnswerCache(TransactionCase):
             engine.process_incoming_message(partner, False, "whatsapp", "general question")
         # Reply formatting adds a trailing "." if the source text lacks sentence
         # punctuation - the cache stores the final formatted reply, not the raw LLM text.
+        # Cache is also scoped by the customer's resolved language ("en_US" default here,
+        # no partner/company lang override set in this test) - a lookup with no lang
+        # filter would miss the entry now that the language dimension is enforced.
         self.assertEqual(
-            self.Cache.lookup("general question", "whatsapp", 24, company_id=self.env.company.id),
+            self.Cache.lookup(
+                "general question", "whatsapp", 24, company_id=self.env.company.id, lang="en_US"
+            ),
             "AI reply.",
         )
 

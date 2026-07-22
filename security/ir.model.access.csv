@@ -8,7 +8,7 @@ access_ai_callcenter_whatsapp_api_user,ai.callcenter.whatsapp.api.user,model_ai_
 access_ai_callcenter_test_wizard,ai.callcenter.test.wizard,model_ai_callcenter_test_wizard,group_ai_callcenter_manager,1,1,1,1
 access_ai_callcenter_failure_log_user,ai.callcenter.failure.log.user,model_ai_callcenter_failure_log,group_ai_callcenter_user,1,0,0,0
 access_ai_callcenter_failure_log_manager,ai.callcenter.failure.log.manager,model_ai_callcenter_failure_log,group_ai_callcenter_manager,1,1,1,1
-access_ai_callcenter_queue_user,ai.callcenter.queue.user,model_ai_callcenter_queue,group_ai_callcenter_user,1,0,0,0
+access_ai_callcenter_queue_user,ai.callcenter.queue.user,model_ai_callcenter_queue,group_ai_callcenter_user,1,1,0,0
 access_ai_callcenter_queue_manager,ai.callcenter.queue.manager,model_ai_callcenter_queue,group_ai_callcenter_manager,1,1,1,1
 access_ai_callcenter_support_ticket_user,ai.callcenter.support.ticket.user,model_ai_callcenter_support_ticket,group_ai_callcenter_user,1,1,1,0
 access_ai_callcenter_support_ticket_manager,ai.callcenter.support.ticket.manager,model_ai_callcenter_support_ticket,group_ai_callcenter_manager,1,1,1,1

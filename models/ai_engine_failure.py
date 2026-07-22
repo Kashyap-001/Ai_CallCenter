@@ -104,6 +104,20 @@ class AICallcenterEngine(models.AbstractModel):
         conversation = self._get_or_create_conversation(
             job.partner_id, job.channel_id, job.channel_type
         )
+        # Defense-in-depth: a quote/ticket/lead may have already been created earlier in
+        # this same turn before something else failed. The customer still gets the normal
+        # "having trouble" message (that side effect isn't undone), but an agent reviewing
+        # the failure log should not be left unaware a real record already exists.
+        technical_detail = None
+        recent_cutoff = fields.Datetime.subtract(fields.Datetime.now(), minutes=2)
+        recent_names = []
+        for recordset in (conversation.sale_order_ids, conversation.ticket_ids, conversation.lead_ids):
+            recent_names += recordset.filtered(lambda r: r.create_date >= recent_cutoff).mapped("display_name")
+        if recent_names:
+            technical_detail = (
+                "Note: the following record(s) were already created this turn before "
+                "the failure: " + ", ".join(recent_names)
+            )
         try:
             return self._handle_processing_failure(
                 conversation,
@@ -115,6 +129,7 @@ class AICallcenterEngine(models.AbstractModel):
                 error_message=error_message,
                 customer_body=job.body,
                 queue=job,
+                technical_detail=technical_detail,
             )
         except Exception:
             _logger.exception(

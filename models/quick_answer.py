@@ -1,9 +1,45 @@
 # -*- coding: utf-8 -*-
+import logging
 import re
+import signal
 
 from odoo import api, fields, models
 
 from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+_logger = logging.getLogger(__name__)
+
+
+class _RegexTimeout(Exception):
+    pass
+
+
+def _regex_search_with_timeout(pattern, text, timeout_seconds=1):
+    # ponytail: signal.alarm only works in the main thread of a Unix process — fine for
+    # Odoo's default prefork worker model (one main thread per worker), not portable to
+    # Windows or a gevent/threaded deployment. Upgrade to a proper subprocess/regex-engine
+    # timeout if this module ever runs under one of those.
+    def _handler(signum, frame):
+        raise _RegexTimeout()
+
+    try:
+        previous = signal.signal(signal.SIGALRM, _handler)
+    except (ValueError, AttributeError):
+        # Not the main thread, or no SIGALRM on this platform — skip the timeout guard
+        # rather than crash; a pathological regex just runs unbounded in that case.
+        return re.search(pattern, text, re.IGNORECASE)
+    signal.alarm(timeout_seconds)
+    try:
+        return re.search(pattern, text, re.IGNORECASE)
+    except _RegexTimeout:
+        _logger.warning(
+            "AI Call Center: quick-answer regex trigger timed out (>%ss) against a customer "
+            "message — treating as no-match. Pattern: %r", timeout_seconds, pattern,
+        )
+        return None
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 class AICallcenterQuickAnswer(models.Model):
@@ -127,10 +163,10 @@ class AICallcenterQuickAnswer(models.Model):
             return msg.startswith(trigger_lower)
         if self.trigger_type == "contains":
             pattern = r"\b" + re.escape(trigger_lower) + r"\b"
-            return bool(re.search(pattern, msg)) or trigger_lower in msg
+            return bool(re.search(pattern, msg))
         if self.trigger_type == "regex":
             try:
-                return bool(re.search(trigger, message or "", re.IGNORECASE))
+                return bool(_regex_search_with_timeout(trigger, message or ""))
             except re.error:
                 return False
         return False
@@ -152,7 +188,15 @@ class AICallcenterQuickAnswer(models.Model):
 
     @api.model
     def match_message(self, message, channel_type, company_id=None):
-        """Return the first active quick answer matching the customer message."""
+        """Return the best active quick answer matching the customer message.
+
+        Checked in sequence order — an admin's explicit sequence always wins across
+        tiers. But when multiple answers share the SAME sequence and all match the
+        message, the more specific one (longer trigger_value) wins rather than
+        whichever happened to be created first — otherwise a broad "contains: return"
+        FAQ created before a more specific "starts_with: return my order for a refund"
+        one would always shadow it.
+        """
         if not message or not message.strip():
             return self.browse()
 
@@ -164,11 +208,21 @@ class AICallcenterQuickAnswer(models.Model):
         if company_id:
             domain.append(("company_id", "in", [company_id, False]))
 
-        for answer in self.search(domain, order="sequence asc, id asc"):
-            if answer.channel_scope not in ("all", channel_type):
-                continue
+        candidates = [
+            a for a in self.search(domain, order="sequence asc, id asc")
+            if a.channel_scope in ("all", channel_type)
+        ]
+
+        current_sequence = None
+        tier_matches = []
+        for answer in candidates:
+            if tier_matches and answer.sequence != current_sequence:
+                return max(tier_matches, key=lambda a: len(a.trigger_value or ""))
+            current_sequence = answer.sequence
             if answer._matches(message):
-                return answer
+                tier_matches.append(answer)
+        if tier_matches:
+            return max(tier_matches, key=lambda a: len(a.trigger_value or ""))
         return self.browse()
 
 

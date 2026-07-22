@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
+import logging
 from datetime import timedelta
 
 from odoo import fields, models
+from odoo.tools import config as odoo_config
+
+_logger = logging.getLogger(__name__)
 
 
 class SaleOrder(models.Model):
@@ -34,37 +38,45 @@ class SaleOrder(models.Model):
             ]
         )
         for order in orders:
-            conv = order.ai_conversation_id
-            reminder = (
-                f"Hi! Just checking in about quotation {order.name} "
-                f"({order.amount_total} {order.currency_id.name}) - "
-                "would you like me to confirm the order, or is there "
-                "anything you'd like to adjust?"
-            )
-            if conv and conv.channel_type == "livechat" and conv.channel_id:
-                conv.channel_id.sudo().message_post(
-                    body=reminder, message_type="comment", subtype_xmlid="mail.mt_comment"
+            try:
+                conv = order.ai_conversation_id
+                reminder = (
+                    f"Hi! Just checking in about quotation {order.name} "
+                    f"({order.amount_total} {order.currency_id.name}) - "
+                    "would you like me to confirm the order, or is there "
+                    "anything you'd like to adjust?"
                 )
-                self.env["ai.callcenter.message"].create(
-                    {
-                        "conversation_id": conv.id,
-                        "author_type": "ai",
-                        "body": reminder,
-                        "action_taken": "followup_reminder",
-                    }
+                if conv and conv.channel_type == "livechat" and conv.channel_id:
+                    conv.channel_id.sudo().message_post(
+                        body=reminder, message_type="comment", subtype_xmlid="mail.mt_comment"
+                    )
+                    self.env["ai.callcenter.message"].create(
+                        {
+                            "conversation_id": conv.id,
+                            "author_type": "ai",
+                            "body": reminder,
+                            "action_taken": "followup_reminder",
+                        }
+                    )
+                elif conv and conv.channel_type == "whatsapp" and conv.partner_id:
+                    engine = self.env["ai.callcenter.engine"]
+                    engine._deliver_whatsapp_message(conv, conv.partner_id, reminder)
+                    self.env["ai.callcenter.message"].create(
+                        {
+                            "conversation_id": conv.id,
+                            "author_type": "ai",
+                            "body": reminder,
+                            "action_taken": "followup_reminder",
+                        }
+                    )
+                order.ai_followup_sent = True
+            except Exception:
+                _logger.exception(
+                    "AI Call Center: failed to send quote follow-up for order %s", order.id
                 )
-            elif conv and conv.channel_type == "whatsapp" and conv.partner_id:
-                engine = self.env["ai.callcenter.engine"]
-                engine._deliver_whatsapp_message(conv, conv.partner_id, reminder)
-                self.env["ai.callcenter.message"].create(
-                    {
-                        "conversation_id": conv.id,
-                        "author_type": "ai",
-                        "body": reminder,
-                        "action_taken": "followup_reminder",
-                    }
-                )
-            order.ai_followup_sent = True
+            finally:
+                if not odoo_config["test_enable"]:
+                    self.env.cr.commit()
 
 from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
 

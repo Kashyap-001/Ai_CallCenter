@@ -219,3 +219,73 @@ class TestLivechatMultiMessage(TransactionCase):
         self.assertFalse(welcome.ai_cc_typewriter)
         self.assertTrue(ai_reply.ai_cc_typewriter)
         self.assertIn("Paris", ai_reply.body)
+
+
+@tagged("post_install", "-at_install")
+class TestReplyChunkingAndTypingDelay(TransactionCase):
+    """M14: this file's own namesake feature - splitting one long AI reply into
+    multiple chat bubbles - had zero direct test coverage before this; the class
+    above tests a different scenario (multiple separate customer messages)."""
+
+    def setUp(self):
+        super().setUp()
+        self.engine = self.env["ai.callcenter.engine"].sudo()
+
+    def test_multi_paragraph_reply_splits_one_bubble_per_paragraph(self):
+        text = "First paragraph about shipping.\n\nSecond paragraph about returns.\n\nThird about warranty."
+        chunks = self.engine._split_reply_chunks(text)
+        self.assertEqual(chunks, [
+            "First paragraph about shipping.",
+            "Second paragraph about returns.",
+            "Third about warranty.",
+        ])
+
+    def test_single_long_paragraph_splits_by_sentence_into_target_len_buckets(self):
+        sentence = "This is one sentence about our return policy that repeats. "
+        text = (sentence * 10).strip()
+        chunks = self.engine._split_reply_chunks(text, max_chunks=5, target_len=220)
+        self.assertGreater(len(chunks), 1)
+        self.assertLessEqual(len(chunks), 5)
+        # No chunk silently drops content - every chunk should be non-trivially long.
+        self.assertTrue(all(chunk.strip() for chunk in chunks))
+
+    def test_short_single_sentence_stays_one_chunk(self):
+        chunks = self.engine._split_reply_chunks("Just one short reply.")
+        self.assertEqual(chunks, ["Just one short reply."])
+
+    def test_empty_text_returns_no_chunks(self):
+        self.assertEqual(self.engine._split_reply_chunks(""), [])
+        self.assertEqual(self.engine._split_reply_chunks(None), [])
+
+    def test_many_sentences_merge_down_to_max_chunks(self):
+        sentences = " ".join(f"Sentence number {i} is here." for i in range(30))
+        chunks = self.engine._split_reply_chunks(sentences, max_chunks=3, target_len=40)
+        self.assertLessEqual(len(chunks), 3)
+
+    def test_typing_delay_respects_thinking_floor(self):
+        config = {"reply_thinking_delay_ms": 800, "reply_typing_per_char_ms": 18}
+        delay = self.engine._compute_typing_delay(config, "hi")
+        self.assertAlmostEqual(delay, 0.8)
+
+    def test_typing_delay_grows_with_text_length_up_to_cap(self):
+        config = {"reply_thinking_delay_ms": 200, "reply_typing_per_char_ms": 18}
+        short_delay = self.engine._compute_typing_delay(config, "a" * 10)
+        long_delay = self.engine._compute_typing_delay(config, "a" * 500)
+        self.assertGreater(long_delay, short_delay)
+        # Capped at 3500ms of "typed" time regardless of how long the text is.
+        self.assertAlmostEqual(long_delay, 3.5)
+
+    def test_typing_delay_floors_are_enforced_for_too_low_config(self):
+        # Positive but below-floor values (0 would hit the "or 800"/"or 18" fallback
+        # instead, since 0 is falsy in Python - not what this test is checking).
+        config = {"reply_thinking_delay_ms": 50, "reply_typing_per_char_ms": 1}
+        delay = self.engine._compute_typing_delay(config, "")
+        self.assertAlmostEqual(delay, 0.2)  # 200ms thinking-time floor, not 50ms
+
+    def test_typing_delay_falsy_config_values_fall_back_to_defaults(self):
+        # 0 is falsy, so `config.get(...) or 800` treats an explicit 0 the same as
+        # "unset" and applies the default (800ms thinking / 18ms per char) - documenting
+        # this real, easy-to-misread behavior rather than assuming 0 means "instant".
+        config = {"reply_thinking_delay_ms": 0, "reply_typing_per_char_ms": 0}
+        delay = self.engine._compute_typing_delay(config, "")
+        self.assertAlmostEqual(delay, 0.8)

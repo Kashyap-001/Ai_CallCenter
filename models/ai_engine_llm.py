@@ -31,7 +31,7 @@ class AICallcenterEngine(models.AbstractModel):
         limit = int(config.get("daily_api_call_limit") or 0)
         if limit <= 0:
             return False
-        key = f"pways_ai_callcenter.api_calls_{fields.Date.context_today(self)}"
+        key = f"pways_ai_callcenter.api_calls_{fields.Datetime.now().strftime('%Y%m%d')}"
         self.env.cr.execute(
             """
             INSERT INTO ir_config_parameter (key, value)
@@ -70,15 +70,10 @@ class AICallcenterEngine(models.AbstractModel):
         count = self.env.cr.fetchone()[0]
         return count > limit
 
-    def _call_llm(self, config, system_prompt, history, partner=None):
-        provider = config.get("provider") or "anthropic"
-        if not config.get("api_key") and provider != "custom":
-            raise UserError(
-                "AI Call Center: no API key configured. "
-                "Go to AI Call Center → Configuration → LLM Providers."
-            )
-
-        dispatch = {
+    def _llm_provider_dispatch(self):
+        """Provider name -> handler, shared by _call_llm and _test_llm_connection so
+        adding a new provider only ever needs updating in one place."""
+        return {
             "anthropic": self._call_anthropic,
             "openai": self._call_openai,
             "google": self._call_google,
@@ -87,6 +82,16 @@ class AICallcenterEngine(models.AbstractModel):
             "opencode": self._call_opencode,
             "custom": self._call_custom,
         }
+
+    def _call_llm(self, config, system_prompt, history, partner=None):
+        provider = config.get("provider") or "anthropic"
+        if not config.get("api_key") and provider != "custom":
+            raise UserError(
+                "AI Call Center: no API key configured. "
+                "Go to AI Call Center → Configuration → LLM Providers."
+            )
+
+        dispatch = self._llm_provider_dispatch()
         handler = dispatch.get(provider, self._call_anthropic)
         try:
             raw_text = handler(config, system_prompt, history, partner)
@@ -135,15 +140,7 @@ class AICallcenterEngine(models.AbstractModel):
                 "and Deployment Name before testing."
             )
 
-        dispatch = {
-            "anthropic": self._call_anthropic,
-            "openai": self._call_openai,
-            "google": self._call_google,
-            "azure_openai": self._call_azure_openai,
-            "openrouter": self._call_openrouter,
-            "opencode": self._call_opencode,
-            "custom": self._call_custom,
-        }
+        dispatch = self._llm_provider_dispatch()
         handler = dispatch.get(provider, self._call_anthropic)
         system_prompt = "You are a connectivity test assistant."
         history = [{"role": "user", "content": "Reply with exactly: OK"}]
@@ -381,6 +378,7 @@ class AICallcenterEngine(models.AbstractModel):
             url, headers, config["model"] or "anthropic/claude-sonnet-4.5",
             system_prompt, history, partner,
             timeout=config.get("llm_timeout") or 30,
+            extra_payload={"response_format": {"type": "json_object"}},
         )
 
     # -- OpenCode Zen (OpenAI-compatible gateway) --------------------------------
@@ -405,6 +403,7 @@ class AICallcenterEngine(models.AbstractModel):
         return self._openai_compatible_chat(
             url, headers, config["model"] or "llama3", system_prompt, history, partner,
             timeout=config.get("llm_timeout") or 30,
+            extra_payload={"response_format": {"type": "json_object"}},
         )
 
 apply_method_logging(AICallcenterEngine)

@@ -379,3 +379,50 @@ class TestAutomationRules(TransactionCase):
         rule._apply(conversation)
         self.assertEqual(conversation.internal_notes, "vip inquiry flagged")
         self.assertNotEqual(conversation.state, "escalated")
+
+    def test_server_action_rule_runs_via_real_dispatch_path(self):
+        """M13: the test above calls _apply() directly, which bypasses
+        process_incoming_message's own if/elif dispatch entirely (self.action ==
+        "escalate" vs everything else) - the exact shape of bug that let Phase 3.7's
+        team-routing ship broken while its own test still passed. This one drives a
+        server_action rule through the real dispatch to actually exercise that branch."""
+        model = self.env["ir.model"].sudo().search(
+            [("model", "=", "ai.callcenter.conversation")], limit=1
+        )
+        server_action = self.env["ir.actions.server"].sudo().create({
+            "name": "Tag pricing inquiry", "model_id": model.id, "state": "code",
+            "code": "record.write({'internal_notes': 'pricing inquiry flagged'})",
+        })
+        self.env["ai.callcenter.automation.rule"].sudo().create({
+            "name": "Pricing tagging", "intent_keys": "pricing_inquiry",
+            "action": "server_action", "server_action_id": server_action.id,
+        })
+
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.enabled", "True")
+        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("pways_ai_callcenter.confidence_threshold", "0")
+        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "False")
+
+        partner = self.env["res.partner"].create({
+            "name": "Real Dispatch Pricing Customer", "phone": "+14155551300",
+        })
+        engine = self.env["ai.callcenter.engine"].sudo()
+        payload = {
+            "reply": "Let me check", "full_answer": "Let me check", "confidence": 0.9,
+            "action": "none", "intent": "pricing_inquiry", "escalation_ready": True,
+        }
+        with patch.object(type(engine), "_call_llm", return_value=(payload, None)), \
+                patch.object(type(self.env["ai.callcenter.whatsapp.api"]), "_request", return_value={}):
+            engine.process_incoming_message(partner, False, "whatsapp", "how much does this cost?")
+
+        conversation = self.env["ai.callcenter.conversation"].sudo().search(
+            [("partner_id", "=", partner.id)], limit=1
+        )
+        self.assertEqual(conversation.internal_notes, "pricing inquiry flagged")
+        self.assertNotEqual(conversation.state, "escalated")

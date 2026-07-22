@@ -359,8 +359,19 @@ class AICallcenterDataAccess(models.Model):
 
     @api.model
     def _ensure_partner_notes_access(self):
-        """Called on module upgrade to expose the customer's own notes/tags to the AI."""
-        if self.search([("model_name", "=", "res.partner")], limit=1):
+        """Called on module upgrade to expose the customer's own notes/tags to the AI.
+
+        Gated on the 'Expose Customer Notes & Tags to AI' setting (off by default) for
+        NEW installs — this data is only protected by a prompt instruction, not real
+        access control. Existing installs that already have this config keep it
+        unchanged (the search below is a no-op once it exists either way); toggling the
+        setting after that point is handled live in res_config_settings.py's
+        set_values(), not here.
+        """
+        if self.with_context(active_test=False).search([("model_name", "=", "res.partner")], limit=1):
+            return
+        icp = self.env["ir.config_parameter"].sudo()
+        if icp.get_param("pways_ai_callcenter.partner_notes_access_enabled", "False") not in ("True", "1"):
             return
         model = self.env["ir.model"].sudo().search([("model", "=", "res.partner")], limit=1)
         if not model:

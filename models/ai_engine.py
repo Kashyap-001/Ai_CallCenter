@@ -360,7 +360,8 @@ class AICallcenterEngine(models.AbstractModel):
             # data source) - never order/ticket/account-specific answers, so the cache can
             # never serve one customer's personal data back to a different customer.
             self.env["ai.callcenter.answer.cache"].sudo().store(
-                body, channel_type, reply, company_id=self.env.company.id
+                body, channel_type, reply, company_id=self.env.company.id,
+                lang=config.get("company_lang_code"),
             )
 
         if channel:

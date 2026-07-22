@@ -106,8 +106,11 @@ class AICallcenterWhatsappWebhook(http.Controller):
         contact_name = contacts[0].get("profile", {}).get("name") if contacts else None
         api = request.env["ai.callcenter.whatsapp.api"].sudo()
         normalized = api._api_phone(phone)
-        domain = [("phone", "ilike", normalized)]
-        partner = Partner.search(domain, limit=1)
+        # ilike is just an index-friendly prefilter (substring match) — a digit-substring
+        # collision (e.g. missing country code) must never resolve to the wrong customer,
+        # so require an exact match on the same normalized digits before accepting it.
+        candidates = Partner.search([("phone", "ilike", normalized)]) if normalized else Partner.browse()
+        partner = candidates.filtered(lambda p: api._api_phone(p.phone) == normalized)[:1]
         if partner:
             return partner
 
@@ -122,6 +125,7 @@ class AICallcenterWhatsappWebhook(http.Controller):
                 "channel_type": "whatsapp",
                 "body": body,
                 "whatsapp_message_id": wamid or False,
+                "company_id": request.env.company.id,
             }
         )
         cron = request.env.ref("pways_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)

@@ -13,6 +13,7 @@ class TestSemanticSearch(TransactionCase):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
         icp.set_param("pways_ai_callcenter.embedding_enabled", "True")
+        icp.set_param("pways_ai_callcenter.embedding_provider", "api")
         icp.set_param("pways_ai_callcenter.embedding_api_url", "https://example.test/embeddings")
         icp.set_param("pways_ai_callcenter.embedding_api_key", "test-key")
         icp.set_param("pways_ai_callcenter.embedding_model", "test-embed-model")

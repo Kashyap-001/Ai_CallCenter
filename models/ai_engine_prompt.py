@@ -15,11 +15,10 @@ from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_loggin
 class AICallcenterEngine(models.AbstractModel):
     _inherit = "ai.callcenter.engine"
 
-    def _has_relevant_knowledge(self, body_text, config):
+    def _has_relevant_knowledge(self, config, knowledge_snippet):
         if not config.get("knowledge_enabled"):
             return False
-        snippet = self._build_knowledge_snippet(body_text, config)
-        return bool(snippet and snippet != "None")
+        return bool(knowledge_snippet and knowledge_snippet != "None")
 
     def _build_reply_limit_instruction(self, config):
         max_chars = self._get_reply_max_chars(config)
@@ -29,7 +28,7 @@ class AICallcenterEngine(models.AbstractModel):
             "use the space you need; do not give vague or incomplete answers."
         )
 
-    def _build_grounding_guard(self, body, config, partner):
+    def _build_grounding_guard(self, config, knowledge_snippet):
         max_chars = self._get_reply_max_chars(config)
         lines = [
             self._build_reply_limit_instruction(config),
@@ -39,7 +38,7 @@ class AICallcenterEngine(models.AbstractModel):
             "Give a DIRECT answer only — never options, menus, numbered lists, or 'choose/select' phrasing.",
             "Process: read Odoo data → write full_answer → write reply as a proper direct answer within the limit.",
         ]
-        if not self._has_relevant_knowledge(body or "", config):
+        if not self._has_relevant_knowledge(config, knowledge_snippet):
             lines.append(
                 "No knowledge document excerpt matched this question. Still answer properly from "
                 "business knowledge, product catalog, or customer data when those sections contain the answer."
@@ -262,17 +261,21 @@ class AICallcenterEngine(models.AbstractModel):
     def _build_system_prompt(self, config, body, partner, channel_type=None):
         persona_key = {"livechat": "livechat_persona", "whatsapp": "whatsapp_persona"}.get(channel_type)
         persona = config.get(persona_key) if persona_key else None
+        # Computed once and reused below - previously built twice (once just to check
+        # "did anything match", once for the real prompt content), doubling the
+        # LLM-as-judge rerank cost per message when that feature is enabled.
+        knowledge_snippet = self._build_knowledge_snippet(body or "", config)
         return "\n\n".join(
             [
                 config["system_prompt"] or "",
                 persona or "",
                 self._build_language_instruction(config),
-                self._build_grounding_guard(body, config, partner),
+                self._build_grounding_guard(config, knowledge_snippet),
                 self._build_response_schema_instructions(config),
                 "PRODUCT CATALOG USAGE: Use catalog data only to answer the specific product or price "
                 "the customer asked about. Do NOT list multiple products as options.",
                 "KNOWLEDGE DOCUMENT EXCERPTS (search results for this question):\n"
-                + self._build_knowledge_snippet(body or "", config),
+                + knowledge_snippet,
                 "PRODUCT CATALOG SNIPPET:\n" + self._build_catalog_snippet(body or ""),
                 self._build_customer_data_snippet(partner, body or "", config),
             ]

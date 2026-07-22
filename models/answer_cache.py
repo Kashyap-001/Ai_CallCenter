@@ -21,6 +21,11 @@ class AICallcenterAnswerCache(models.Model):
         [("livechat", "Live Chat"), ("whatsapp", "WhatsApp"), ("other", "Other")],
         default="other",
     )
+    lang = fields.Char(
+        help="Language the reply was generated in (the customer's resolved language) — "
+             "a cached reply is only ever reused for the same language, never served "
+             "across languages.",
+    )
     company_id = fields.Many2one("res.company", default=lambda self: self.env.company)
     reply = fields.Text(required=True)
 
@@ -30,12 +35,13 @@ class AICallcenterAnswerCache(models.Model):
         return hashlib.sha256(normalized.encode()).hexdigest()
 
     @api.model
-    def lookup(self, question, channel_type, ttl_hours, company_id=None):
+    def lookup(self, question, channel_type, ttl_hours, company_id=None, lang=None):
         if not question or not question.strip() or not ttl_hours:
             return False
         domain = [
             ("question_hash", "=", self._hash_question(question)),
             ("channel_type", "=", channel_type),
+            ("lang", "=", lang or False),
             ("create_date", ">=", fields.Datetime.subtract(fields.Datetime.now(), hours=ttl_hours)),
         ]
         if company_id:
@@ -44,11 +50,15 @@ class AICallcenterAnswerCache(models.Model):
         return entry.reply if entry else False
 
     @api.model
-    def store(self, question, channel_type, reply, company_id=None):
+    def store(self, question, channel_type, reply, company_id=None, lang=None):
         if not question or not question.strip() or not reply:
             return self.browse()
         question_hash = self._hash_question(question)
-        domain = [("question_hash", "=", question_hash), ("channel_type", "=", channel_type)]
+        domain = [
+            ("question_hash", "=", question_hash),
+            ("channel_type", "=", channel_type),
+            ("lang", "=", lang or False),
+        ]
         if company_id:
             domain.append(("company_id", "=", company_id))
         existing = self.search(domain, limit=1)
@@ -59,6 +69,7 @@ class AICallcenterAnswerCache(models.Model):
             "question_hash": question_hash,
             "question_text": question[:200],
             "channel_type": channel_type,
+            "lang": lang or False,
             "company_id": company_id,
             "reply": reply,
         })

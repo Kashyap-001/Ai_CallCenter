@@ -13,6 +13,14 @@ from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_loggin
 
 _logger = logging.getLogger(__name__)
 
+DEFAULT_LOCAL_EMBEDDING_MODEL = "nomic-ai/nomic-embed-text-v1.5"
+
+# One ONNX model instance per worker process, keyed by model name — loading is the
+# expensive part (a few hundred ms to a couple seconds, plus a one-time download on
+# first use); every embedding call after that is tens of milliseconds.
+_LOCAL_EMBEDDING_MODELS = {}
+
+
 class AICallcenterKnowledgeChunk(models.Model):
     _name = "ai.callcenter.knowledge.chunk"
     _description = "AI Call Center Knowledge Section"
@@ -54,6 +62,9 @@ class AICallcenterKnowledgeChunk(models.Model):
         string="Answer",
         help="Direct answer generated or parsed for Q&A knowledge chunks.",
     )
+    # Cap on the raw keyword-occurrence score used in search_relevant's hybrid blend —
+    # see the comment at its one use site for why this exists.
+    _MAX_KEYWORD_SCORE = 20
     _MCQ_OPTION_IN_CONTENT = re.compile(
         r"^\s*(?:[-*•]\s*)?(?:\(([A-Da-d])\)|([A-Da-d])\s*[\).:\-])\s*(.+?)\s*$",
         re.MULTILINE | re.IGNORECASE,
@@ -113,20 +124,57 @@ class AICallcenterKnowledgeChunk(models.Model):
         icp = self.env["ir.config_parameter"].sudo()
         if icp.get_param("pways_ai_callcenter.embedding_enabled", "False") not in ("True", "1", True):
             return None
+        provider = (icp.get_param("pways_ai_callcenter.embedding_provider") or "api").strip()
+        if provider == "local":
+            model = (icp.get_param("pways_ai_callcenter.embedding_model_local") or "").strip()
+            return {"provider": "local", "model": model or DEFAULT_LOCAL_EMBEDDING_MODEL}
+        model = (icp.get_param("pways_ai_callcenter.embedding_model") or "").strip()
         url = (icp.get_param("pways_ai_callcenter.embedding_api_url") or "").strip()
         key = (icp.get_param("pways_ai_callcenter.embedding_api_key") or "").strip()
         if not url or not key:
             return None
-        model = (icp.get_param("pways_ai_callcenter.embedding_model") or "").strip() or "text-embedding-3-small"
-        return {"url": url, "key": key, "model": model}
+        return {"provider": "api", "url": url, "key": key, "model": model or "text-embedding-3-small"}
+
+    @api.model
+    def _get_local_embedding_model(self, model_name):
+        """Lazy-imported on purpose: fastembed is an optional dependency (see
+        requirements.txt) only needed by admins who actually pick the local provider —
+        the module must still install/run fine for everyone using the API provider
+        (or no embeddings at all) without fastembed present."""
+        if model_name not in _LOCAL_EMBEDDING_MODELS:
+            from fastembed import TextEmbedding
+
+            cache_dir = self.env["ir.attachment"]._filestore() + "/fastembed_cache"
+            _LOCAL_EMBEDDING_MODELS[model_name] = TextEmbedding(
+                model_name=model_name, cache_dir=cache_dir
+            )
+        return _LOCAL_EMBEDDING_MODELS[model_name]
+
+    @api.model
+    def _generate_embeddings_local(self, texts, model_name):
+        try:
+            model = self._get_local_embedding_model(model_name)
+            return [vector.tolist() for vector in model.embed(texts)]
+        except ImportError:
+            _logger.warning(
+                "AI Call Center: local embedding provider is selected but the 'fastembed' "
+                "Python package isn't installed — add it from requirements.txt. "
+                "Falling back to no embeddings for this call."
+            )
+            return None
+        except Exception:
+            _logger.warning("AI Call Center: local embedding generation failed", exc_info=True)
+            return None
 
     @api.model
     def _generate_embeddings_batch(self, texts, config=None):
-        """Call the configured OpenAI-compatible embeddings endpoint for several texts at once."""
+        """Generate embeddings for several texts at once, via whichever provider is configured."""
         config = config or self._get_embedding_config()
         texts = [text[:8000] for text in texts if (text or "").strip()]
         if not config or not texts:
             return None
+        if config["provider"] == "local":
+            return self._generate_embeddings_local(texts, config["model"])
         try:
             response = requests.post(
                 config["url"],
@@ -536,14 +584,28 @@ class AICallcenterKnowledgeChunk(models.Model):
             if best_score >= 40 and (best_score - second_score) >= 8:
                 return best_chunk
             return self.browse()
-        if best_score >= 25:
+        if best_score >= 25 and (best_score - second_score) >= 4:
             return best_chunk
         if (best_score - second_score) >= 6:
             return best_chunk
         return self.browse()
 
     @api.model
-    def find_qa_match(self, query, company_id=None, min_score=5, team_id=None):
+    def _conversation_awaiting_qa_number(self, conversation):
+        """True only when the conversation's most recent AI turn was itself a
+        knowledge-driven answer (direct QA/MCQ or option-menu presentation) — the one
+        context where a bare number like "2" plausibly means "answer to question/option
+        2" rather than an unrelated quantity ("2 units") or a stray digit."""
+        if not conversation:
+            return False
+        last_ai = conversation.message_ids.filtered(
+            lambda m: m.author_type == "ai"
+        ).sorted("id", reverse=True)[:1]
+        action_taken = last_ai.action_taken or "" if last_ai else ""
+        return action_taken.startswith("knowledge_direct:") or action_taken.startswith("knowledge_option:")
+
+    @api.model
+    def find_qa_match(self, query, company_id=None, min_score=5, team_id=None, conversation=None):
         """Match a customer question to a Q&A or MCQ knowledge chunk."""
         query = (query or "").strip()
         if not query:
@@ -551,9 +613,11 @@ class AICallcenterKnowledgeChunk(models.Model):
 
         number = self._extract_question_number(query)
         if number:
-            by_number = self.find_qa_by_number(number, company_id=company_id, team_id=team_id)
-            if by_number:
-                return by_number
+            is_bare_number = bool(re.fullmatch(r"\d+", query))
+            if not is_bare_number or self._conversation_awaiting_qa_number(conversation):
+                by_number = self.find_qa_by_number(number, company_id=company_id, team_id=team_id)
+                if by_number:
+                    return by_number
 
         scored = self._rank_qa_candidates(query, company_id=company_id, team_id=team_id)
         return self._pick_confident_qa_match(scored, min_score=min_score, query=query)
@@ -708,6 +772,11 @@ class AICallcenterKnowledgeChunk(models.Model):
                 else:
                     content_lower = (chunk.content or "").lower()
                     kw_score = sum(self._count_token_occurrences(content_lower, token) for token in tokens)
+                    # Cap the raw occurrence count so a long chunk with repeated tokens
+                    # can't out-rank a short, precisely on-topic one purely on word
+                    # count — embedding similarity (row[1]) and fts rank (row[2]) below
+                    # are both bounded/small by comparison, this signal must be too.
+                    kw_score = min(kw_score, self._MAX_KEYWORD_SCORE)
                 if kw_score:
                     scored[chunk.id] = [kw_score, 0.0, 0.0, chunk]
 

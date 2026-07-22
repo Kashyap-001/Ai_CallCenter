@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
+import logging
 from datetime import timedelta
 
 from odoo import api, fields, models
+from odoo.tools import config as odoo_config
+
+_logger = logging.getLogger(__name__)
 
 
 class CrmLead(models.Model):
@@ -50,12 +54,20 @@ class CrmLead(models.Model):
         ])
         engine = self.env["ai.callcenter.engine"]
         for lead in leads:
-            reminder = (
-                f"Hi! Just following up on your interest — is there anything I can help "
-                f"clarify about {lead.name}, or would you like to move forward?"
-            )
-            if engine._send_followup_reminder(lead.ai_conversation_id, reminder):
-                lead.ai_followup_sent = True
+            try:
+                reminder = (
+                    f"Hi! Just following up on your interest — is there anything I can help "
+                    f"clarify about {lead.name}, or would you like to move forward?"
+                )
+                if engine._send_followup_reminder(lead.ai_conversation_id, reminder):
+                    lead.ai_followup_sent = True
+            except Exception:
+                _logger.exception(
+                    "AI Call Center: failed to send stale-lead follow-up for lead %s", lead.id
+                )
+            finally:
+                if not odoo_config["test_enable"]:
+                    self.env.cr.commit()
 
 from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
 

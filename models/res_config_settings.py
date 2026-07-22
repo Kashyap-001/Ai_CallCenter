@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 
 from .llm_provider import PROVIDER_SELECTION
 
@@ -101,6 +102,15 @@ class ResConfigSettings(models.TransientModel):
         config_parameter="pways_ai_callcenter.data_access_enabled",
         help="Read customer-related records from Odoo models configured under "
              "AI Call Center → Configuration → AI Data Access.",
+    )
+    ai_cc_partner_notes_access_enabled = fields.Boolean(
+        string="Expose Customer Notes & Tags to AI",
+        config_parameter="pways_ai_callcenter.partner_notes_access_enabled",
+        help="Lets the AI read this customer's internal Notes and Tags (e.g. VIP status, "
+             "known issues) as extra context. Off by default for new installs — this data "
+             "is only protected by a prompt instruction not to repeat it verbatim, not real "
+             "access control. Toggling this off deactivates the 'Customer Profile Notes' "
+             "AI Data Access entry; toggling on (re)activates it.",
     )
     ai_cc_quick_answer_enabled = fields.Boolean(
         string="Enable Quick Answers",
@@ -461,8 +471,20 @@ class ResConfigSettings(models.TransientModel):
         string="Enable Semantic Search",
         config_parameter="pways_ai_callcenter.embedding_enabled",
         help="Also match customer questions to knowledge documents by meaning, not just "
-             "shared words, using a separate embeddings API call. Optional — knowledge "
-             "matching works exactly as before if left off or unconfigured.",
+             "shared words. Optional — knowledge matching works exactly as before if left "
+             "off or unconfigured.",
+    )
+    ai_cc_embedding_provider = fields.Selection(
+        [("api", "External API"), ("local", "Local Model (no API key)")],
+        string="Embedding Provider",
+        default="api",
+        config_parameter="pways_ai_callcenter.embedding_provider",
+        help="External API: call any OpenAI-compatible embeddings endpoint (needs a URL + key "
+             "below). Local Model: generate embeddings on this server using a small open-source "
+             "model (fastembed) — no external API call, no key needed, but the `fastembed` "
+             "Python package must be installed (see requirements.txt). Response time impact is "
+             "negligible either way — the embedding step is milliseconds against a chat reply "
+             "that already takes 1-3+ seconds.",
     )
     ai_cc_embedding_api_url = fields.Char(
         string="Embedding API URL",
@@ -479,6 +501,16 @@ class ResConfigSettings(models.TransientModel):
         string="Embedding Model",
         default="text-embedding-3-small",
         config_parameter="pways_ai_callcenter.embedding_model",
+        help="Model name for the External API provider only — see Local Model Name below "
+             "for the Local provider (kept separate so switching providers never silently "
+             "reuses an incompatible model name from the other one).",
+    )
+    ai_cc_embedding_model_local = fields.Char(
+        string="Local Model Name",
+        default="nomic-ai/nomic-embed-text-v1.5",
+        config_parameter="pways_ai_callcenter.embedding_model_local",
+        help="fastembed model identifier for the Local provider. Must be one of "
+             "fastembed's supported models (TextEmbedding.list_supported_models()).",
     )
     ai_cc_knowledge_llm_rerank_enabled = fields.Boolean(
         string="Rerank Knowledge Matches with the Chat LLM",
@@ -572,6 +604,15 @@ class ResConfigSettings(models.TransientModel):
     def set_values(self):
         super().set_values()
         icp = self.env["ir.config_parameter"].sudo()
+        # Live-toggle the "Customer Profile Notes" AI Data Access entry (if it exists)
+        # to match this setting, so an admin can turn the exposure on/off at any time,
+        # not just at first-install — _ensure_partner_notes_access only gates whether a
+        # NEW one gets created, it doesn't touch an existing one.
+        partner_notes_access = self.env["ai.callcenter.data.access"].sudo().with_context(
+            active_test=False
+        ).search([("model_name", "=", "res.partner")], limit=1)
+        if partner_notes_access:
+            partner_notes_access.active = bool(self.ai_cc_partner_notes_access_enabled)
         icp.set_param(
             "pways_ai_callcenter.system_prompt",
             self.ai_cc_system_prompt or "",
@@ -590,6 +631,19 @@ class ResConfigSettings(models.TransientModel):
         )
         icp.set_param("pways_ai_callcenter.livechat_persona", self.ai_cc_livechat_persona or "")
         icp.set_param("pways_ai_callcenter.whatsapp_persona", self.ai_cc_whatsapp_persona or "")
+        if self.ai_cc_embedding_enabled and self.ai_cc_embedding_provider == "local":
+            # Pre-warm here (on the admin's explicit save click) rather than on a real
+            # customer's first message — the one-time model download/load cost lands on
+            # the person who just turned this on, not a customer waiting for a reply.
+            model_name = self.ai_cc_embedding_model_local or "nomic-ai/nomic-embed-text-v1.5"
+            try:
+                self.env["ai.callcenter.knowledge.chunk"]._get_local_embedding_model(model_name)
+            except ImportError:
+                raise UserError(_(
+                    "Local embedding model selected, but the 'fastembed' Python package "
+                    "isn't installed on this server. Add it (see requirements.txt) and try "
+                    "again, or switch the Embedding Provider back to External API."
+                ))
         if self.ai_cc_active_llm_provider_id:
             self.ai_cc_active_llm_provider_id.action_set_active()
             icp.set_param(

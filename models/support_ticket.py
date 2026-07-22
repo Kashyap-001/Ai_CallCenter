@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
+import logging
 from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import config as odoo_config
 from odoo.tools import html2plaintext
+
+_logger = logging.getLogger(__name__)
 
 
 class AICallcenterSupportTicket(models.Model):
@@ -183,12 +187,24 @@ class AICallcenterSupportTicket(models.Model):
         ])
         engine = self.env["ai.callcenter.engine"]
         for ticket in tickets:
-            reminder = (
-                f"Hi! Just checking in on your support request \"{ticket.name}\" — "
-                "is this still an issue, or has it been resolved?"
-            )
-            if engine._send_followup_reminder(ticket.ai_conversation_id, reminder):
-                ticket.ai_followup_sent = True
+            try:
+                reminder = (
+                    f"Hi! Just checking in on your support request \"{ticket.name}\" — "
+                    "is this still an issue, or has it been resolved?"
+                )
+                if engine._send_followup_reminder(ticket.ai_conversation_id, reminder):
+                    ticket.ai_followup_sent = True
+            except Exception:
+                # Commit-per-record below means an earlier ticket's real, already-sent
+                # reminder can never be rolled back by a later ticket's failure in the
+                # same batch - log and move on instead of letting one bad record abort
+                # (and re-send to) everyone already processed this run.
+                _logger.exception(
+                    "AI Call Center: failed to send stale-ticket follow-up for ticket %s", ticket.id
+                )
+            finally:
+                if not odoo_config["test_enable"]:
+                    self.env.cr.commit()
 
     @api.model
     def _cron_auto_close_stale_tickets(self):

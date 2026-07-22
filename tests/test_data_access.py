@@ -151,7 +151,15 @@ class TestDataAccess(TransactionCase):
         snippet = access.build_snippet(self.customer, body_text="what's my invoice status")
         self.assertIn(invoice.name, snippet)
 
+    def _enable_partner_notes_access_setting(self):
+        # M1: this AI Data Access entry is opt-in (off by default) since Settings
+        # 2026-07-22 - enable it explicitly for tests that exercise its own creation.
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.partner_notes_access_enabled", "True")
+        self.addCleanup(icp.set_param, "pways_ai_callcenter.partner_notes_access_enabled", "False")
+
     def test_ensure_partner_notes_access_scopes_to_customer(self):
+        self._enable_partner_notes_access_setting()
         self.access_model._ensure_partner_notes_access()
         access = self.access_model.search([("model_name", "=", "res.partner")], limit=1)
         self.assertTrue(access)
@@ -159,12 +167,57 @@ class TestDataAccess(TransactionCase):
         snippet = access.build_snippet(self.customer, body_text="")
         self.assertIn("VIP customer", snippet)
 
+    def test_ensure_partner_notes_access_stays_off_by_default(self):
+        """M1: fresh installs must not expose customer notes to the AI unless the admin
+        explicitly opts in via the new 'Expose Customer Notes & Tags to AI' setting.
+        Isolated from this shared dev DB's own real config (created in an earlier
+        session, not test data) - simulate a genuinely fresh install by removing it for
+        the test's duration only."""
+        # TransactionCase rolls back this whole test automatically - no manual restore
+        # needed after unlink().
+        self.access_model.with_context(active_test=False).search(
+            [("model_name", "=", "res.partner")]
+        ).unlink()
+
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.partner_notes_access_enabled", "False")
+        self.access_model._ensure_partner_notes_access()
+        access = self.access_model.with_context(active_test=False).search(
+            [("model_name", "=", "res.partner")], limit=1
+        )
+        self.assertFalse(access)
+
+    def test_settings_toggle_live_activates_and_deactivates_existing_config(self):
+        """M1: an admin can turn the exposure on/off at any time via Settings, not just
+        gate creation at first install - res_config_settings.py's set_values() flips the
+        existing 'Customer Profile Notes' config's active field to match."""
+        self._enable_partner_notes_access_setting()
+        self.access_model._ensure_partner_notes_access()
+        access = self.access_model.with_context(active_test=False).search(
+            [("model_name", "=", "res.partner")], limit=1
+        )
+        self.assertTrue(access)
+        self.assertTrue(access.active)
+
+        settings = self.env["res.config.settings"].create({
+            "ai_cc_partner_notes_access_enabled": False,
+        })
+        settings.execute()
+        self.assertFalse(access.active)
+
+        settings = self.env["res.config.settings"].create({
+            "ai_cc_partner_notes_access_enabled": True,
+        })
+        settings.execute()
+        self.assertTrue(access.active)
+
     def test_no_partner_never_leaks_unscoped_records(self):
         # Real bug found live: an anonymous Live Chat guest (no res.partner at all) asking
         # a general question triggered every partner-scoped data-access config with no
         # partner filter applied, and the "no token match -> fall back to recent records"
         # path then returned the N most recent records system-wide - other customers' data,
         # to a completely unauthenticated visitor.
+        self._enable_partner_notes_access_setting()
         self.access_model._ensure_partner_notes_access()
         access = self.access_model.search([("model_name", "=", "res.partner")], limit=1)
         other_customer = self.env["res.partner"].create({

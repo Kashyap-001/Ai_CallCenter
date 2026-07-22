@@ -13,6 +13,7 @@
                 <field name="state"/>
                 <field name="retry_count"/>
                 <field name="processed_date"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
                 <button name="action_retry" type="object" string="Retry" icon="fa-refresh"
                         invisible="state != 'failed'"
                         help="Re-queue this message for AI processing after fixing API configuration."/>

@@ -10,7 +10,17 @@ import { patch } from "@web/core/utils/patch";
 
 const MAX_AGE_MS = 20000;
 const DEFAULT_MS_PER_CHAR = 28;
+const MAX_TRACKED_TYPEWRITERS = 500;
 const completedTypewriters = new Set();
+
+function markTypewriterCompleted(messageId) {
+    completedTypewriters.add(messageId);
+    if (completedTypewriters.size > MAX_TRACKED_TYPEWRITERS) {
+        // Set preserves insertion order - evict the oldest entry so this can never
+        // grow unbounded over a long-lived tab/session.
+        completedTypewriters.delete(completedTypewriters.values().next().value);
+    }
+}
 
 patch(MessageRecord.prototype, {
     setup() {
@@ -93,13 +103,13 @@ patch(Message.prototype, {
             return;
         }
         if (!isFreshMessage(message)) {
-            completedTypewriters.add(message.id);
+            markTypewriterCompleted(message.id);
             this.aiCcTypewriterState.done = true;
             return;
         }
         const fullText = htmlToTextContentInline(message.body).trim();
         if (!fullText) {
-            completedTypewriters.add(message.id);
+            markTypewriterCompleted(message.id);
             this.aiCcTypewriterState.done = true;
             return;
         }
@@ -108,13 +118,20 @@ patch(Message.prototype, {
         this.aiCcTypewriterState.text = "";
         let index = 0;
         this._aiCcTypewriterTimer = setInterval(() => {
+            // AI control may have been toggled off mid-animation (human takeover) -
+            // stop ticking immediately instead of only checking at start time.
+            if (!shouldTypewriterMessage(message, this.props.thread)) {
+                this._aiCcClearTypewriterTimer();
+                this.aiCcTypewriterState.active = false;
+                return;
+            }
             index += 1;
             this.aiCcTypewriterState.text = fullText.slice(0, index);
             if (index >= fullText.length) {
                 this._aiCcClearTypewriterTimer();
                 this.aiCcTypewriterState.active = false;
                 this.aiCcTypewriterState.done = true;
-                completedTypewriters.add(message.id);
+                markTypewriterCompleted(message.id);
             }
         }, this._aiCcMsPerChar());
     },

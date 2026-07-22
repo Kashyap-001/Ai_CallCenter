@@ -22,6 +22,34 @@ Biggest confirmed gaps: **Phase 9 (Analytics) is 100% missing** — zero graph/p
 
 ---
 
+## V1 / V2 scope decision (2026-07-22)
+
+**V1 (this shipped version) is considered feature-complete for core operation.** Confirmed live
+(not just from this doc) on 2026-07-22: module installs cleanly, all 8 `AI Call Center:` crons active
+with `failure_count=0`, message queue has zero stuck/failed jobs, zero entries in
+`ai_callcenter_failure_log`, git tree clean. Everything in the core message→AI→action→delivery path
+(Phases 0, 1, 3, 4, 8) is done. Remaining 51 MISSING / 12 PARTIAL items across Phases 5 (7 items),
+6 (4 items), 7 (4 items), 9, 10, 11, 12 are **deliberately deferred to V2** — additional channels,
+agent-workspace polish, analytics, multi-tenant config, security hardening, and a public API, not gaps
+in the bot's core ability to answer customers, quote, ticket, and escalate correctly.
+
+**Two items re-verified live 2026-07-22 and flagged as V2 priority** (found while answering "is this
+module production-safe" — real, not theoretical):
+- **11.6 Encrypted secrets** — confirmed the live `pways_ai_callcenter.api_key` value is stored as
+  plaintext in `ir_config_parameter`, and `llm.provider.api_key` is a plain `Char` field. Anyone with
+  DB/backup access gets the real LLM API key and WhatsApp access token in the clear.
+- **11.1 Record rules** — confirmed zero `ir.rule` rows exist for any `ai.callcenter.*` model
+  (`SELECT count(*) FROM ir_rule ... = 0`). Any user in `group_ai_callcenter_user`/`_manager` can see
+  every team's conversations/tickets; the 2026-07-16 menu-security fix only gates which menus show, not
+  which records are visible once inside them.
+
+Both were already tracked in Phase 11 below before this date — this note just confirms they're real
+(not stale) and marks them as the two items to tackle FIRST when V2 work starts, ahead of the rest of
+Phase 11/9/10/12, since they're cheap relative to their exposure (a `ir.rule` record + moving the API
+key to env-var/`ir.config_parameter` encryption rather than a plain field).
+
+---
+
 ## Quick Answer strategy (priority feature track)
 
 **Goal:** Give customers a **fast first reply** (under 2 seconds when possible) for common questions — without waiting for the LLM on every message. Works for **any industry**; content is configured by the business, not hardcoded.

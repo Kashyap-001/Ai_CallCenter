@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import UserError
 
 PROVIDER_SELECTION = [
     ("anthropic", "Anthropic (Claude)"),
@@ -82,18 +82,15 @@ class AICallcenterLlmProvider(models.Model):
         if self.provider and not self.model:
             self.model = DEFAULT_MODELS.get(self.provider, "")
 
-    @api.constrains("is_active", "company_id")
-    def _check_single_active(self):
-        for provider in self.filtered("is_active"):
-            domain = [
-                ("is_active", "=", True),
-                ("id", "!=", provider.id),
-                ("company_id", "=", provider.company_id.id),
-            ]
-            if self.search_count(domain):
-                raise ValidationError(
-                    _("Only one LLM provider can be active per company.")
-                )
+    # Deliberately no @api.constrains guarding "only one active per company" here -
+    # real bug found 2026-07-22: an ORM constrains method validates synchronously right
+    # after super().create()/write(), which runs BEFORE this model's own create()/write()
+    # overrides below get a chance to call _deactivate_siblings() and turn the other
+    # record off. That made the single most common real workflow - activating a second
+    # provider while a first one is already active - always raise, even via the intended
+    # action_set_active() button. _deactivate_siblings() below is what actually
+    # maintains the "only one active" invariant end-to-end; it doesn't need (and can't
+    # coexist with) a separate constraint checked at the wrong point in the write cycle.
 
     @api.model_create_multi
     def create(self, vals_list):

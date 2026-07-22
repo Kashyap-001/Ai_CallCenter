@@ -10,7 +10,11 @@ from odoo import fields, models
 
 _logger = logging.getLogger(__name__)
 
-TIMEOUT = 10
+# ponytail: fire() is called synchronously from interactive UI buttons (Escalate, Mark
+# Resolved, ticket-create) - lower timeout halves the worst-case UI-blocking window per
+# configured webhook. A fully decoupled/async webhook queue would be the "proper" fix,
+# but is over-engineering for a best-effort, admin-only-facing notification feature.
+TIMEOUT = 5
 
 
 class AICallcenterWebhook(models.Model):

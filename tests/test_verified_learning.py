@@ -43,6 +43,14 @@ class TestVerifiedLearning(TransactionCase):
         self.assertTrue(chunk)
         self.assertIn("Canada", chunk.answer_text)
 
+        # Isolate from this shared dev DB's own other active knowledge documents (real
+        # shipping/returns content can plausibly compete for the same query) - same
+        # established pattern as test_response_priority.py/test_semantic_search.py.
+        Document = self.env["ai.callcenter.knowledge.document"].sudo()
+        other_docs = Document.search([("active", "=", True), ("id", "!=", chunk.document_id.id)])
+        other_docs.write({"active": False})
+        self.addCleanup(other_docs.write, {"active": True})
+
         found = self.env["ai.callcenter.knowledge.chunk"].find_qa_match(
             "Do you ship to Canada?"
         )

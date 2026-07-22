@@ -24,6 +24,14 @@ class AICallcenterQueue(models.Model):
         "res.partner", string="Customer",
         help="Customer who sent the inbound message being processed.",
     )
+    company_id = fields.Many2one(
+        "res.company", string="Company", default=lambda self: self.env.company,
+        help="Company that was active when this message arrived (correctly resolved by "
+             "Odoo's normal per-request/website company routing at that moment) — the "
+             "async cron reactivates this exact company via with_company() when it "
+             "processes the job later, instead of silently using the cron user's own "
+             "default company in a multi-company install.",
+    )
     is_vip = fields.Boolean(
         related="partner_id.ai_cc_vip", store=True, index=True,
         help="Denormalized from the customer for fast queue-ordering (avoids a join in "
@@ -109,8 +117,17 @@ class AICallcenterQueue(models.Model):
             len(jobs),
             batch_size,
         )
-        engine = self.env["ai.callcenter.engine"]
         for job in jobs:
+            # Reactivate whichever company was actually correct when this message
+            # arrived (captured on the job at enqueue time, when Odoo's normal
+            # per-request/website company resolution had already run) - never the
+            # cron user's own default company. Cascades to every downstream
+            # self.env.company reference (data-access configs, LLM provider, system
+            # prompt, escalation webhooks, automation rules, answer cache) with no
+            # need to thread company_id through each of those separately.
+            engine = self.env["ai.callcenter.engine"].with_company(
+                job.company_id.id or self.env.company.id
+            )
             # Already flipped to 'processing' and committed by _claim_pending_jobs.
             try:
                 engine.process_incoming_message(
