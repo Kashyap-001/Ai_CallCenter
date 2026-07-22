@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+import time
 
 import requests
 
@@ -259,6 +260,16 @@ class AICallcenterEngine(models.AbstractModel):
             },
         }
 
+    # Reasoning models (e.g. DeepSeek via OpenCode) emit a large "reasoning_content" block
+    # BEFORE the real "content", and free/shared-tier gateways can be flaky under load - a
+    # real bug found live 2026-07-22: even with a generous max_tokens budget, "content"
+    # still comes back genuinely empty a meaningful fraction of the time (confirmed via raw
+    # API inspection: finish_reason "stop", real token usage, just an empty answer) -
+    # non-deterministic on the provider's end, not something max_tokens alone fixes. Retrying
+    # the same request is what actually recovers most of these before giving up and
+    # escalating the customer for what was really just a transient blank response.
+    EMPTY_CONTENT_RETRIES = 4
+
     def _openai_compatible_chat(
         self, url, headers, model, system_prompt, history, partner=None,
         timeout=30, extra_payload=None,
@@ -268,7 +279,7 @@ class AICallcenterEngine(models.AbstractModel):
         tools_payload = [self._to_openai_tool(tool_schema)] if tool_schema else None
 
         def _call(with_tools):
-            payload = {"model": model, "messages": messages}
+            payload = {"model": model, "messages": messages, "max_tokens": 4096}
             if extra_payload:
                 payload.update(extra_payload)
             if with_tools and tools_payload:
@@ -277,8 +288,29 @@ class AICallcenterEngine(models.AbstractModel):
             resp.raise_for_status()
             return resp.json()
 
+        def _call_until_nonempty(with_tools):
+            data = _call(with_tools)
+            content = (data["choices"][0]["message"].get("content") or "").strip()
+            if content or data["choices"][0]["message"].get("tool_calls"):
+                return data
+            for retry in range(self.EMPTY_CONTENT_RETRIES):
+                _logger.warning(
+                    "AI Call Center: LLM returned empty content (attempt %s), retrying",
+                    retry + 1,
+                )
+                # Empty-content failures on the free gateway come in bursts (rate-limit/
+                # overload windows), not independently at random - firing again instantly
+                # tends to land in the same bad window. A short, growing backoff gives it
+                # a chance to clear before the next attempt.
+                time.sleep(0.5 * (retry + 1))
+                data = _call(with_tools)
+                content = (data["choices"][0]["message"].get("content") or "").strip()
+                if content or data["choices"][0]["message"].get("tool_calls"):
+                    return data
+            return data
+
         for _turn in range(MAX_TOOL_TURNS):
-            data = _call(with_tools=True)
+            data = _call_until_nonempty(with_tools=True)
             message = data["choices"][0]["message"]
             tool_calls = message.get("tool_calls")
             if not tool_calls:
@@ -302,7 +334,7 @@ class AICallcenterEngine(models.AbstractModel):
                 })
 
         # Turn cap hit — ask once more without tools to force a final answer.
-        data = _call(with_tools=False)
+        data = _call_until_nonempty(with_tools=False)
         return (data["choices"][0]["message"].get("content") or "").strip()
 
     # -- OpenAI ---------------------------------------------------------------
@@ -330,16 +362,31 @@ class AICallcenterEngine(models.AbstractModel):
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
-            "generationConfig": {"responseMimeType": "application/json"},
+            # Same class of bug as the OpenAI-compatible path: Gemini 2.5 models can
+            # spend part of the token budget on internal "thinking" before the real
+            # answer - a low/default cap can leave nothing for actual output.
+            "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 4096},
         }
-        resp = requests.post(
-            url, headers=headers, params={"key": config["api_key"]}, data=json.dumps(payload),
-            timeout=config.get("llm_timeout") or 30,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        parts = data["candidates"][0]["content"]["parts"]
-        return "".join(p.get("text", "") for p in parts).strip()
+        def _call():
+            resp = requests.post(
+                url, headers=headers, params={"key": config["api_key"]}, data=json.dumps(payload),
+                timeout=config.get("llm_timeout") or 30,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            parts = data["candidates"][0]["content"]["parts"]
+            return "".join(p.get("text", "") for p in parts).strip()
+
+        text = _call()
+        for retry in range(self.EMPTY_CONTENT_RETRIES):
+            if text:
+                return text
+            _logger.warning(
+                "AI Call Center: Gemini returned empty content (attempt %s), retrying", retry + 1,
+            )
+            time.sleep(0.5 * (retry + 1))
+            text = _call()
+        return text
 
     # -- Azure OpenAI -----------------------------------------------------------
     def _call_azure_openai(self, config, system_prompt, history, partner=None):

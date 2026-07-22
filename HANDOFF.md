@@ -1,15 +1,62 @@
 # HANDOFF — pways_ai_callcenter
 
-**Updated:** 2026-07-22 — **✅ Audit fix plan COMPLETE: all 8 phases, all 35 findings fixed, including
-Phase 6's frontend JS now FULLY verified live** (see below — the earlier "couldn't get the chat to open"
-was a Shadow DOM query issue, not a real limitation; redone properly and confirmed working end-to-end).
-Full regression `0 failed, 0 error(s) of 277 tests` (up from the 249 baseline). Dev server (port 1900)
-restarted and confirmed live. **Two real, previously-undiscovered bugs found and fixed along the way**
-(beyond the 35 planned findings — see below). Local embedding model feature and a live-tested prompt fix
-(both DONE earlier this session) are described further down. **Committed as one commit: `e545d68`**
-("Add local embedding provider, tighten reply prompt, fix all 35 audit findings" — 46 files changed).
-Working tree clean. On `master` (no other branches, not pushed anywhere). `/loop 30m` active (cron job
-`b2837be7`).
+**Updated:** 2026-07-22 (later same day) — **🔧 IN PROGRESS, not yet committed**: real production bug
+found live by user — "what can you help me with?" got hard-escalated to a human with the generic
+"Sorry, I couldn't process that" fallback. Root cause confirmed via raw HTTP diagnostics against the
+live provider (NOT a code/prompt bug): the active LLM provider (`opencode`/`deepseek-v4-flash-free`, a
+FREE reasoning model) returns a genuinely empty `content` field a large fraction of the time
+(`finish_reason: "stop"`, real token usage, `reasoning_content` populated, `content` empty) —
+`_parse_json_reply` can't parse `None`/empty text, falls back to the hardcoded escalate message. Ruled
+out: JSON malformation (raw text is always either fully empty or valid JSON, never almost-valid),
+token-budget exhaustion (diagnosed the exact 3 failing messages from a stress run with `max_tokens` at
+both 4096 and 8192 — all 6 calls succeeded with `reasoning_tokens` well under budget, e.g. 899/4096 max
+seen — so it is NOT a budget problem). This is genuine, non-deterministic, bursty provider-side flakiness
+on the free tier.
+**Fixes applied so far** (`models/ai_engine_llm.py`, uncommitted):
+1. Explicit `max_tokens=4096` (OpenAI-compatible path) / `maxOutputTokens=4096` (Gemini) — necessary
+   but NOT sufficient alone (confirmed empirically).
+2. Retry-on-empty-content: `EMPTY_CONTENT_RETRIES=4` class attr + `_call_until_nonempty()` wrapper in
+   `_openai_compatible_chat`, same pattern inline in `_call_google`. 30-message stress test went from
+   9/30 → 15/30 with retries=2 (still only 50%, reported to user as "not good enough").
+3. **Latest addition**: short growing backoff (`time.sleep(0.5 * (retry+1))`) between retries — the
+   failures cluster in bursts (multiple consecutive identical calls all empty), so firing again instantly
+   likely lands in the same bad window; backoff gives the gateway a chance to clear. **Not yet verified**
+   — a 10-message stress test with backoff is running as of this checkpoint
+   (`scratchpad/backoff_result.log`), first background run was killed early by too-short a timeout (130s),
+   re-launched with a longer window.
+**Test methodology note**: the stress-test script's "FAIL" counting is slightly wrong — it counts ANY
+`action == "escalate"` as a failure, but "I want to speak to a manager" correctly escalating is NOT a
+bug. Real failures are specifically empty/unparseable `content`, not every escalation.
+**Backoff result confirmed**: did NOT meaningfully change the underlying rate — two separate 10-message
+runs with retries=4+backoff both showed ~3/10 genuine empty-content failures (same ballpark as before).
+**Full test suite re-confirmed clean**: `0 failed, 0 error(s) of 279 tests` (added
+`tests/test_empty_content_retry.py`, 2 tests, mocking `requests.post` directly to cover the retry/backoff
+logic — was 277 before this fix). Ledger updated (brain-sync skill isn't registered in this session, so
+the ledger was written directly per the project's documented fallback). **Final honest conclusion given
+to the user**: retries+backoff are a real, validated improvement worth keeping, but this is a hard
+reliability ceiling on the free `deepseek-v4-flash-free` tier — genuine empty-content rate stays ~30% even
+after 4 retries with backoff. The real fix for production reliability is switching the active provider to
+a paid/more reliable one; that's a cost decision for the user, not something further retries can solve.
+**Not yet committed** — pending user confirmation this is an acceptable stopping point (or a decision to
+switch providers) before committing `models/ai_engine_llm.py` + the new test file + this file.
+
+---
+
+**Previous update, 2026-07-22 (earlier same day):** **✅ Audit fix plan COMPLETE and committed. Module version reset to
+`19.0.1.0.0` for the first real release** (was `19.0.2.31.0` after many incremental dev bumps), also
+committed. Two commits this session: `e545d68` (local embedding feature + prompt fix + all 35 audit
+findings, 46 files) and `5c572c5` (version reset). Working tree clean. User asked me to free port 1900
+(I stopped my own dev-server process) and is now running their own Odoo instance on it (`pts/0`, pid
+43300 as of this check) — **do not start/stop the dev server on port 1900 without checking first**, it's
+their session now, not mine. On `master` (no other branches, not pushed anywhere). `/loop 30m` active
+(cron job `b2837be7`).
+
+**User asked "is V1 ready to release?"** — gave an honest answer: functionally yes (all 35 findings
+fixed, 277 tests passing, frontend verified live), but flagged that the two originally-deferred V2
+security items (no row-level `ir.rule`, plaintext API keys — both re-verified still true) remain open by
+design, plus release-mechanics items (version bump — now done; changelog — not done; real Odoo.sh
+`requirements.txt` build — never tested, only local). User chose to reset the version now; other items
+not yet requested.
 
 ## 2026-07-22: Phase 6 frontend JS — now FULLY verified live (was partial, now complete)
 User asked for the frontend check to actually be done properly. Found the real reason the earlier
