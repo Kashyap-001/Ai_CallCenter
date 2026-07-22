@@ -631,19 +631,31 @@ class ResConfigSettings(models.TransientModel):
         )
         icp.set_param("pways_ai_callcenter.livechat_persona", self.ai_cc_livechat_persona or "")
         icp.set_param("pways_ai_callcenter.whatsapp_persona", self.ai_cc_whatsapp_persona or "")
-        if self.ai_cc_embedding_enabled and self.ai_cc_embedding_provider == "local":
-            # Pre-warm here (on the admin's explicit save click) rather than on a real
-            # customer's first message — the one-time model download/load cost lands on
-            # the person who just turned this on, not a customer waiting for a reply.
-            model_name = self.ai_cc_embedding_model_local or "nomic-ai/nomic-embed-text-v1.5"
-            try:
-                self.env["ai.callcenter.knowledge.chunk"]._get_local_embedding_model(model_name)
-            except ImportError:
-                raise UserError(_(
-                    "Local embedding model selected, but the 'fastembed' Python package "
-                    "isn't installed on this server. Add it (see requirements.txt) and try "
-                    "again, or switch the Embedding Provider back to External API."
-                ))
+        if self.ai_cc_embedding_enabled:
+            if self.ai_cc_embedding_provider == "local":
+                # Pre-warm here (on the admin's explicit save click) rather than on a real
+                # customer's first message — the one-time model download/load cost lands on
+                # the person who just turned this on, not a customer waiting for a reply.
+                current_model = self.ai_cc_embedding_model_local or "nomic-ai/nomic-embed-text-v1.5"
+                try:
+                    self.env["ai.callcenter.knowledge.chunk"]._get_local_embedding_model(current_model)
+                except ImportError:
+                    raise UserError(_(
+                        "Local embedding model selected, but the 'fastembed' Python package "
+                        "isn't installed on this server. Add it (see requirements.txt) and try "
+                        "again, or switch the Embedding Provider back to External API."
+                    ))
+            else:
+                current_model = self.ai_cc_embedding_model or "text-embedding-3-small"
+            # Backfill: knowledge chunks only get (re)embedded on their own create/write —
+            # a chunk created before this feature was ever enabled, or under a different
+            # provider/model, never gets one automatically otherwise. Without this, turning
+            # embeddings on here silently does nothing for content that already exists.
+            stale_chunks = self.env["ai.callcenter.knowledge.chunk"].sudo().search([
+                "|", ("embedding", "=", False), ("embedding_model", "!=", current_model),
+            ])
+            if stale_chunks:
+                stale_chunks._refresh_embeddings()
         if self.ai_cc_active_llm_provider_id:
             self.ai_cc_active_llm_provider_id.action_set_active()
             icp.set_param(

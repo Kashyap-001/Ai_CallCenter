@@ -1,6 +1,24 @@
 # HANDOFF — pways_ai_callcenter
 
-**Updated:** 2026-07-22 (later same day) — **🔧 IN PROGRESS, not yet committed**: real production bug
+**Updated:** 2026-07-22 (later still) — empty-content-retry fix committed (`a256d0b`). User then asked to
+stress-test the embedding feature with the same rigor. Found and fixed a real live-data gap (not a code
+bug): all 15 real knowledge chunks had **zero embeddings generated**, despite the feature showing
+"enabled" in Settings — they predate the local-embedding setup and nothing ever ran the regenerate
+action. Fixed live (ran `action_regenerate_embeddings()` for real, committed to DB, not a test rollback).
+Then ran an 18-query paraphrased stress test directly against `search_relevant()` — **18/18 correctly
+surfaced the right chunk in the top 2 results**, including a deliberately unanswerable trap query that
+correctly didn't force a false match. Minor nuance (not a bug): raw top-1 isn't always the single best
+chunk, but the real pipeline uses an 8-chunk shortlist + LLM rerank, so this doesn't reach the customer.
+**Follow-up, real root-cause fix (user correctly pushed back on the live-data-only patch)**:
+`res_config_settings.py`'s `set_values()` now backfills embeddings for any pre-existing knowledge chunk
+missing one (or embedded under a stale provider/model) whenever embeddings get enabled/saved — not just
+pre-warming the model for content added afterward. 2 new tests (`test_local_embedding_provider.py`, now
+12), full regression `0 failed, 0 error(s) of 281 tests`. Committed as one commit alongside this file.
+Full detail in the ledger's new top entry.
+
+---
+
+**Previous update, 2026-07-22:** **🔧 IN PROGRESS, not yet committed** (now committed as `a256d0b`): real production bug
 found live by user — "what can you help me with?" got hard-escalated to a human with the generic
 "Sorry, I couldn't process that" fallback. Root cause confirmed via raw HTTP diagnostics against the
 live provider (NOT a code/prompt bug): the active LLM provider (`opencode`/`deepseek-v4-flash-free`, a

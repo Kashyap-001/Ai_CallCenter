@@ -130,3 +130,58 @@ class TestLocalEmbeddingProvider(TransactionCase):
         ):
             with self.assertRaises(UserError):
                 settings.execute()
+
+    def test_settings_save_backfills_chunks_that_predate_the_feature(self):
+        # Real bug, 2026-07-22: a knowledge chunk created before embeddings were ever
+        # enabled/configured (or embedded under a different provider/model) never gets
+        # embedded automatically - create()/write() are the only triggers. Enabling the
+        # feature in Settings must self-heal existing content, not just pre-warm the
+        # model for content added afterward.
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.embedding_enabled", "False")
+        document = self.env["ai.callcenter.knowledge.document"].sudo().create({
+            "name": "Backfill Test Doc", "content_type": "text", "state": "ready",
+        })
+        chunk = self.Chunk.create({
+            "document_id": document.id, "name": "Section", "content": "Some real content.",
+            "chunk_type": "text",
+        })
+        self.assertFalse(chunk.embedding)
+
+        settings = self.env["res.config.settings"].create({
+            "ai_cc_embedding_enabled": True,
+            "ai_cc_embedding_provider": "local",
+        })
+        with patch.object(type(self.Chunk), "_get_local_embedding_model"), patch.object(
+            type(self.Chunk), "_generate_embeddings_local", return_value=[[0.1, 0.2, 0.3]]
+        ):
+            settings.execute()
+
+        chunk.invalidate_recordset()
+        self.assertTrue(chunk.embedding)
+        self.assertEqual(chunk.embedding_model, "nomic-ai/nomic-embed-text-v1.5")
+
+    def test_settings_save_does_not_reembed_chunks_already_current(self):
+        document = self.env["ai.callcenter.knowledge.document"].sudo().create({
+            "name": "Already Current Doc", "content_type": "text", "state": "ready",
+        })
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.embedding_provider", "local")
+        with patch.object(
+            type(self.Chunk), "_generate_embeddings_local", return_value=[[0.9, 0.9]]
+        ):
+            chunk = self.Chunk.create({
+                "document_id": document.id, "name": "Section", "content": "Already embedded.",
+                "chunk_type": "text",
+            })
+        self.assertEqual(chunk.embedding_model, "nomic-ai/nomic-embed-text-v1.5")
+
+        settings = self.env["res.config.settings"].create({
+            "ai_cc_embedding_enabled": True,
+            "ai_cc_embedding_provider": "local",
+        })
+        with patch.object(type(self.Chunk), "_get_local_embedding_model"), patch.object(
+            type(self.Chunk), "_refresh_embeddings"
+        ) as mock_refresh:
+            settings.execute()
+        mock_refresh.assert_not_called()
