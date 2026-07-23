@@ -1,4 +1,4 @@
-# PWays AI Call Center — Odoo 19
+# AI Call Center — Odoo 19
 
 An AI customer-service/sales representative for **WhatsApp** and **Live Chat**
 that answers customer questions and can automatically create **Sales
