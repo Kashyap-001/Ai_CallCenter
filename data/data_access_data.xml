@@ -40,7 +40,7 @@
             <field name="create_action_key">create_lead</field>
             <field name="create_field_names">name,description,contact_name,email_from,phone</field>
             <field name="create_defaults">{"ai_generated": true, "partner_id": "$partner", "ai_conversation_id": "$conversation"}</field>
-            <field name="prompt_description">Create a sales lead when the customer shows buying interest that needs sales follow-up (not an immediate quote).</field>
+            <field name="prompt_description">Set action to create_lead whenever the customer shows ANY buying interest - says they want to buy something, asks what products/options you have available to purchase, or is clearly browsing to buy - even if you already gave a full, helpful answer in "reply". Do this INSTEAD OF "none" for these cases. Only use "none" for questions with no purchase intent at all (hours, policies, order status, general chit-chat). Use create_quote instead of create_lead only once the customer has picked a specific product and quantity and explicitly wants a price/quote.</field>
         </record>
 
     </data>

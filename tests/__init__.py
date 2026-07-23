@@ -25,6 +25,7 @@ from . import test_prompt_templates
 from . import test_queue_locking
 from . import test_local_embedding_provider
 from . import test_quote_pricelist
+from . import test_lead_generation
 from . import test_response_priority
 from . import test_semantic_search
 from . import test_verified_learning

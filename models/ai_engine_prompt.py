@@ -172,6 +172,9 @@ class AICallcenterEngine(models.AbstractModel):
             if priority in ("0", "1", "2", "3"):
                 create_vals.setdefault("priority", priority)
             create_vals.setdefault("category", ai_data.get("ticket_category") or "")
+        elif action_key == "create_lead":
+            create_vals.setdefault("name", (ai_data.get("reply") or "Sales interest via AI Agent")[:100])
+            create_vals.setdefault("description", ai_data.get("full_answer") or ai_data.get("reply") or "")
 
         # Trusted, server-computed routing - kept separate from create_vals (LLM-supplied,
         # filtered through create_field_names) since these must never be subject to that
@@ -191,6 +194,25 @@ class AICallcenterEngine(models.AbstractModel):
                 extra_vals["stage_id"] = stage.id
 
         return access.execute_create(partner, conversation, create_vals, extra_vals=extra_vals)
+
+    def _create_lead_for_quote(self, conversation, partner, config, ai_data):
+        """Also log a CRM lead when the AI drafts a quote, so quotes show up in the
+        sales pipeline too, not just as standalone sale.order records. One lead per
+        conversation - skip if this conversation already has one."""
+        if not config.get("data_access_enabled") or conversation.lead_ids:
+            return None
+        product_names = ", ".join(
+            (line.get("product_name") or "").strip()
+            for line in (ai_data.get("quote_lines") or [])
+            if (line.get("product_name") or "").strip()
+        )
+        lead_data = {
+            "create_vals": {
+                "name": f"Quote interest: {product_names}" if product_names else "Sales interest via AI Agent",
+                "description": ai_data.get("full_answer") or ai_data.get("reply") or "",
+            }
+        }
+        return self._create_via_data_access("create_lead", conversation, partner, config, lead_data)
 
     def _rerank_chunks_with_llm(self, chunks, query, config, limit):
         """LLM-as-judge reranking: ask the already-configured chat LLM to pick the most

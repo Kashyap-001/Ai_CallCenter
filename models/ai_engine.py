@@ -310,6 +310,7 @@ class AICallcenterEngine(models.AbstractModel):
                     f"{reply} I've prepared quotation {sale_order.name} for you.",
                     config,
                 )
+                self._create_lead_for_quote(conversation, partner, config, ai_data)
         elif action == "create_ticket" and config["auto_create_ticket"]:
             ticket = self._create_via_data_access(
                 "create_ticket", conversation, partner, config, ai_data

@@ -1,5 +1,50 @@
 # HANDOFF — pways_ai_callcenter
 
+**Updated:** 2026-07-23 (later still) — real bug-hunting session driven entirely by the user live-testing
+the chat widget, not code review. Full detail in the ledger's new top entry
+(`Development/Odoo/Mistakes/pways_ai_callcenter_ledger.md`). Summary:
+
+1. **`INSTALL.md`** (new file) — full step-by-step install guide, 14 steps, prereqs through go-live.
+2. **Escalation-on-low-confidence investigated** — confirmed working as designed (confidence 0.4 <
+   threshold 0.55), not a bug. Real root cause underneath it: catalog had **0 saleable products** at the
+   time, so the AI had nothing concrete to answer from. User asked me to add test products — added 5
+   (`Wireless Keyboard - Standard/Pro`, `Gaming Mechanical Keyboard RGB`, `Wireless Mouse`,
+   `USB Webcam 1080p`, all `sale_ok=True`), committed live to the `pways_ai_callcenter` DB.
+3. **Real hallucination bug found**: with the catalog still empty, the AI invented specific product
+   details ("home office and gaming, standard and Pro variants") not present in any data source. Fixed
+   `engine_constants.py`'s `DATA GROUNDING` block with an explicit BAD/GOOD example (same technique that
+   already worked for the earlier "skips facts" fix). Verified live: no longer invents specifics on a
+   trap case (smart plugs), correctly uses real catalog data once it exists (keyboards, confidence 0.95).
+4. **Real bug: quotes never created a CRM lead.** Added `_create_lead_for_quote` — fires once per
+   conversation after a successful quote, reuses the existing generic `create_lead` data-access
+   mechanism rather than adding a new one.
+5. **Real bug: the standalone `create_lead` action almost never fired** for genuine buying interest
+   ("I want to buy keyboard, what do you have?" → `action: none`). Tightened
+   `data_access_create_lead`'s `prompt_description` to be directive rather than descriptive — updated
+   both the XML (fresh installs) and the live DB record directly (it's inside a `noupdate="1"` block, so
+   `-u` alone wouldn't have picked up the XML change).
+6. **Real bug found immediately while re-verifying #5**: once the model started actually choosing
+   `create_lead`, an incomplete `create_vals` (missing required `name`) crashed with
+   `psycopg2.errors.NotNullViolation` — uncaught, would have taken down the whole message. Added the
+   same `setdefault` safety-net pattern the `create_ticket` branch already had.
+7. **New tests**: `tests/test_lead_generation.py` (3 tests, registered in `tests/__init__.py`). Full
+   regression: `0 failed, 0 error(s) of 284 tests` (isolated `test_pways_grounding` DB, now dropped).
+8. **Dead-file audit done** (user asked) — module is clean, every file wired in. Only find: 2 stale
+   `__pycache__` `.pyc` files with no matching `.py` source (confirms `ai_engine_embedding.py` and
+   `logging_mixin.py` were renamed/merged away in earlier sessions) — harmless, gitignored, now cleaned
+   (`find . -name __pycache__ -exec rm -rf {} +`, ran, 0 remain).
+
+**Also confirmed for V1-readiness (earlier same session)**: user will bring their own paid/good LLM
+provider for real deployments, so the free-tier ~30% empty-response ceiling logged 2026-07-22 is not a
+V1 blocker.
+
+**Working tree has real uncommitted changes** — `engine_constants.py`, `ai_engine.py`,
+`ai_engine_prompt.py`, `data/data_access_data.xml`, `tests/test_lead_generation.py` (new),
+`tests/__init__.py`, `INSTALL.md` (new). `master` still at `52b3358`. **Next Claude / next turn: ask the
+user if they want these committed** — nothing has been committed yet this session.
+
+---
+
 **Updated:** 2026-07-22 (later still) — empty-content-retry fix committed (`a256d0b`). User then asked to
 stress-test the embedding feature with the same rigor. Found and fixed a real live-data gap (not a code
 bug): all 15 real knowledge chunks had **zero embeddings generated**, despite the feature showing
