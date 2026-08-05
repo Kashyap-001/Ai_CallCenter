@@ -85,7 +85,13 @@ class TestLivechatMultiMessage(TransactionCase):
     def _mock_llm_factory(self, escalate_on=None):
         call_count = {"n": 0}
 
-        def _mock_llm(_self, _config, _system_prompt, _history, partner=None):
+        def _mock_llm(_self, _config, _system_prompt, _history, *args, **kwargs):
+            # Signature-agnostic on purpose (*args/**kwargs, not fixed named params) -
+            # 2026-08-05 audit (M7): a fixed-signature mock here has broken silently
+            # before whenever a new kwarg was added to real _call_llm call sites. This
+            # mock needs real call-count state across invocations (to escalate on a
+            # specific call), so a plain return_value=/side_effect= Mock can't replace
+            # it - but it doesn't need to care about any kwarg's name or presence.
             call_count["n"] += 1
             action = "escalate" if escalate_on and call_count["n"] == escalate_on else "none"
             return _llm_payload(

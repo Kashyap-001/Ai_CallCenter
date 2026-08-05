@@ -110,6 +110,38 @@ class TestSemanticSearch(TransactionCase):
         self.assertIn(chunk, results)
         icp.set_param("pways_ai_callcenter.embedding_enabled", "True")
 
+    def test_search_relevant_ignores_chunks_embedded_under_a_stale_model(self):
+        """Regression test, 2026-08-05 audit (M5): a chunk whose stored embedding_model
+        no longer matches the currently configured model must not be blended into
+        ranking at query time, even if its vector happens to share the query's
+        dimension. Only the Settings-save backfill used to catch this - the query path
+        itself had no guard."""
+        Document = self.env["ai.callcenter.knowledge.document"]
+        other_docs = Document.search([("active", "=", True), ("id", "!=", self.document.id)])
+        other_docs.write({"active": False})
+        self.addCleanup(other_docs.write, {"active": True})
+
+        with patch.object(
+            type(self.Chunk), "_generate_embeddings_batch", return_value=[[1.0, 0.0, 0.0]]
+        ):
+            stale_chunk = self.Chunk.create({
+                "document_id": self.document.id,
+                "name": "Stale Model Chunk",
+                # Shares zero literal words with the query - only findable (wrongly) via
+                # the embedding-similarity path.
+                "content": "Unrelated wording with no shared terms whatsoever.",
+                "chunk_type": "text",
+            })
+        # Simulate a leftover chunk from a provider/model switch that never got
+        # backfilled (e.g. changed outside the Settings UI) - same vector, stale label.
+        stale_chunk.write({"embedding_model": "some-old-retired-model"})
+
+        with patch.object(
+            type(self.Chunk), "_generate_embeddings_batch", return_value=[[1.0, 0.0, 0.0]]
+        ):
+            results = self.Chunk.search_relevant("totally different search text", limit=5)
+        self.assertNotIn(stale_chunk, results)
+
     def test_tag_assignment(self):
         Tag = self.env["ai.callcenter.knowledge.tag"].sudo()
         tag = Tag.create({"name": "Shipping Topic"})

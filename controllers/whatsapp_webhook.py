@@ -4,6 +4,8 @@ import hmac
 import json
 import logging
 
+from psycopg2.errors import IntegrityError
+
 from odoo import http
 from odoo.addons.pways_ai_callcenter.models.log_utils import log_controller_method
 from odoo.http import request
@@ -119,15 +121,28 @@ class AICallcenterWhatsappWebhook(http.Controller):
 
     @log_controller_method
     def _enqueue_message(self, partner, body, wamid=None):
-        request.env["ai.callcenter.queue"].sudo().create(
-            {
-                "partner_id": partner.id if partner else False,
-                "channel_type": "whatsapp",
-                "body": body,
-                "whatsapp_message_id": wamid or False,
-                "company_id": request.env.company.id,
-            }
-        )
+        try:
+            # M2 fix: the search_count pre-check above is just a fast path — a real
+            # DB-level UNIQUE constraint on whatsapp_message_id (ai_queue.py) is what
+            # actually closes the race between two concurrent webhook deliveries for the
+            # same wamid. A savepoint keeps a constraint violation here from poisoning
+            # the rest of this request's transaction (other messages in the same batch).
+            with request.env.cr.savepoint():
+                request.env["ai.callcenter.queue"].sudo().create(
+                    {
+                        "partner_id": partner.id if partner else False,
+                        "channel_type": "whatsapp",
+                        "body": body,
+                        "whatsapp_message_id": wamid or False,
+                        "company_id": request.env.company.id,
+                    }
+                )
+        except IntegrityError:
+            _logger.info(
+                "AI Call Center: WhatsApp message %s already queued (race with a "
+                "concurrent webhook delivery) - skipping duplicate", wamid,
+            )
+            return
         cron = request.env.ref("pways_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
         if cron:
             cron.sudo()._trigger()

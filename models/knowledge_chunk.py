@@ -792,8 +792,18 @@ class AICallcenterKnowledgeChunk(models.Model):
 
         query_embedding = self._generate_embedding(query)
         if query_embedding:
+            # Real gap, 2026-08-05 audit (M5): a chunk embedded under a stale/different
+            # provider or model (e.g. switched outside the Settings UI - direct
+            # ir.config_parameter write, data import) was blended into ranking purely
+            # because its vector happened to match today's dimension. The Settings-save
+            # backfill (res_config_settings.py) re-embeds stale chunks, but that's the
+            # only enforcement point - the query path itself had no guard. Skip any
+            # chunk whose stored embedding_model doesn't match what's configured now.
+            current_model = (self._get_embedding_config() or {}).get("model")
             # Bounded pool so a large knowledge base still stays cheap in pure Python.
             for chunk in self.search(domain + [("embedding", "!=", False)], limit=500):
+                if current_model and chunk.embedding_model != current_model:
+                    continue
                 try:
                     vector = json.loads(chunk.embedding)
                 except ValueError:

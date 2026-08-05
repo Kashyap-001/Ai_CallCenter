@@ -79,6 +79,19 @@ class AICallcenterQueue(models.Model):
              "retries so the same customer message is never processed twice.",
     )
 
+    # Real bug, 2026-08-05 audit (M2): the webhook's own dedup check (search_count then
+    # create) was check-then-create, not atomic - two concurrent webhook deliveries for
+    # the same wamid could both pass the check before either finished creating its job,
+    # producing a duplicate reply to the customer. A DB-level constraint closes the race
+    # regardless of timing; NULL/blank wamid (every livechat-originated job) is exempt
+    # since Postgres UNIQUE allows multiple NULLs. Uses the new declarative
+    # models.Constraint style, not _sql_constraints - the old tuple-list syntax is
+    # confirmed NOT enforced in this Odoo 19 build (see Odoo-Mistakes.md).
+    _whatsapp_message_id_uniq = models.Constraint(
+        "UNIQUE(whatsapp_message_id)",
+        "This WhatsApp message was already queued.",
+    )
+
     def _claim_pending_jobs(self, batch_size):
         """Atomically claim a batch of pending jobs and flip them to 'processing'.
 

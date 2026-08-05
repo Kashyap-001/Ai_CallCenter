@@ -106,7 +106,17 @@ class AICallcenterEngine(models.AbstractModel):
         })
         return True
 
-    def _deliver_whatsapp_message(self, conversation, partner, reply):
+    def _deliver_whatsapp_message(self, conversation, partner, reply, already_escalating=False):
+        """already_escalating=True is used by action_escalate's own WhatsApp
+        notification step (ai_conversation.py). Real bug found 2026-08-05 while
+        debugging an unrelated test: calling conversation.action_escalate() again from
+        inside this method's failure paths, when THIS call is itself part of
+        action_escalate() trying to notify the customer, recurses infinitely -
+        action_escalate -> _deliver_whatsapp_message -> (no phone/send failure) ->
+        action_escalate -> ... forever, since the caller's own
+        rec.write({"state": "escalated"}) never runs until this call returns. Every
+        other caller (normal reply/reminder delivery, not itself inside an escalate
+        flow) keeps the original re-escalate-on-failure behavior unchanged."""
         api = self.env["ai.callcenter.whatsapp.api"].sudo()
         phone = api.get_partner_phone(partner)
         if not phone:
@@ -115,6 +125,8 @@ class AICallcenterEngine(models.AbstractModel):
                 conversation.id,
                 partner.id,
             )
+            if already_escalating:
+                return
             conversation.action_escalate()
             self.env["ai.callcenter.message"].create({
                 "conversation_id": conversation.id,
@@ -130,7 +142,8 @@ class AICallcenterEngine(models.AbstractModel):
                 "AI Call Center: failed to send WhatsApp message for conversation %s",
                 conversation.id,
             )
-            conversation.action_escalate()
+            if not already_escalating:
+                conversation.action_escalate()
 
     def _send_whatsapp_reengagement(self, conversation, partner, reply, config):
         template = self.env["ai.callcenter.whatsapp.template"].sudo().get_reengagement_template(

@@ -25,6 +25,19 @@ class TestCatalogSnippet(TransactionCase):
         self.assertNotIn("Office Chair", snippet)
 
     def test_no_match_falls_back_to_full_catalog(self):
+        # Test-isolation fix, 2026-08-05 audit (M6): the fallback is
+        # Product.search([("sale_ok", "=", True)], limit=15) — an unscoped search on a
+        # shared dev DB. If 15+ other sale_ok products already exist, "Office Chair" can
+        # get pushed out of the top-15 and this test flakes on DB content, not code
+        # correctness. Same isolation pattern already established elsewhere in this
+        # project (deactivate everything else, restore after).
+        Product = self.env["product.product"]
+        other_products = Product.search([
+            ("sale_ok", "=", True), ("id", "not in", [self.matching.id, self.other.id]),
+        ])
+        other_products.write({"active": False})
+        self.addCleanup(other_products.write, {"active": True})
+
         snippet = self.engine._build_catalog_snippet("What's the weather today?")
         self.assertIn("Wireless Mouse", snippet)
         self.assertIn("Office Chair", snippet)

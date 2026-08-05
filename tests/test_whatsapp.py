@@ -274,3 +274,82 @@ class TestWhatsappDelivery(TransactionCase):
             ("action_taken", "=", "escalate_no_template"),
         ], limit=1)
         self.assertTrue(escalation_msg)
+
+
+@tagged("post_install", "-at_install")
+class TestWhatsappWamidUniqueConstraint(TransactionCase):
+    """Regression test, 2026-08-05 audit (M2): the webhook's dedup check
+    (search_count then create) was check-then-create, not atomic - two concurrent
+    webhook deliveries for the same wamid could both pass the check before either
+    finished creating its job. This tests the actual defense: a real DB-level
+    UNIQUE constraint on whatsapp_message_id, which closes the race regardless of
+    timing (the controller's search_count is just a fast path on top of this)."""
+
+    def test_duplicate_wamid_raises_at_the_database_level(self):
+        Queue = self.env["ai.callcenter.queue"].sudo()
+        Queue.create({"channel_type": "whatsapp", "body": "first", "whatsapp_message_id": "wamid-race-1"})
+        from psycopg2.errors import UniqueViolation
+        with self.assertRaises(UniqueViolation), self.env.cr.savepoint():
+            Queue.create({"channel_type": "whatsapp", "body": "second", "whatsapp_message_id": "wamid-race-1"})
+        # Confirm the first job is untouched and there's still exactly one.
+        self.assertEqual(
+            Queue.search_count([("whatsapp_message_id", "=", "wamid-race-1")]), 1
+        )
+
+    def test_blank_wamid_never_collides_livechat_jobs_unaffected(self):
+        """Postgres UNIQUE allows multiple NULLs - livechat-originated jobs (which never
+        set whatsapp_message_id) must never be blocked by this constraint."""
+        Queue = self.env["ai.callcenter.queue"].sudo()
+        Queue.create({"channel_type": "livechat", "body": "first"})
+        Queue.create({"channel_type": "livechat", "body": "second"})  # must not raise
+        self.assertEqual(
+            Queue.search_count([("channel_type", "=", "livechat"), ("body", "in", ["first", "second"])]), 2
+        )
+
+
+@tagged("post_install", "-at_install")
+class TestWhatsappEscalationNoPhoneDoesNotRecurse(TransactionCase):
+    """Real bug found live 2026-08-05 (while debugging an unrelated test): escalating
+    a WhatsApp conversation whose partner has no phone number recursed infinitely.
+    action_escalate()'s WhatsApp branch calls _deliver_whatsapp_message() to notify
+    the customer; on failure (no phone, or a send error) that method used to call
+    conversation.action_escalate() again - before the caller's own
+    rec.write({"state": "escalated"}) ever ran, so the state != "escalated" guard at
+    the top of action_escalate() never broke the loop. Crashed with RecursionError
+    for any WhatsApp conversation escalating with a phone-less partner."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.partner_no_phone = cls.env["res.partner"].create({"name": "No Phone WA Customer"})
+        cls.engine = cls.env["ai.callcenter.engine"].sudo()
+
+    def _conversation(self):
+        return self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": self.partner_no_phone.id,
+            "channel_type": "whatsapp",
+            "last_customer_message_at": fields.Datetime.now(),
+        })
+
+    def test_escalating_a_phoneless_whatsapp_partner_does_not_recurse(self):
+        conversation = self._conversation()
+        # Must not raise RecursionError - this is the actual regression being guarded.
+        conversation.action_escalate()
+        self.assertEqual(conversation.state, "escalated")
+
+    def test_send_failure_during_escalation_also_does_not_recurse(self):
+        """Same reentrancy risk on the other failure path inside
+        _deliver_whatsapp_message - a phone exists but the send itself raises."""
+        partner = self.env["res.partner"].create({
+            "name": "Send Failure WA Customer", "phone": "+14155550999",
+        })
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": partner.id, "channel_type": "whatsapp",
+            "last_customer_message_at": fields.Datetime.now(),
+        })
+        with patch.object(
+            type(self.env["ai.callcenter.whatsapp.api"]), "_request",
+            side_effect=Exception("simulated send failure"),
+        ):
+            conversation.action_escalate()
+        self.assertEqual(conversation.state, "escalated")

@@ -349,7 +349,9 @@ class AICallcenterConversation(models.Model):
             elif rec.channel_type == "whatsapp" and rec.partner_id:
                 engine = self.env["ai.callcenter.engine"]
                 if engine._within_whatsapp_window(rec):
-                    engine._deliver_whatsapp_message(rec, rec.partner_id, message)
+                    engine._deliver_whatsapp_message(
+                        rec, rec.partner_id, message, already_escalating=True
+                    )
                 else:
                     # Outside the 24h window: WhatsApp rejects free-form messages without
                     # a template, so don't attempt to send this system notice — the

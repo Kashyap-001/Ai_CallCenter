@@ -123,6 +123,28 @@ class AICallcenterEngine(models.AbstractModel):
     def _build_response_schema_instructions(self, config):
         """Base JSON schema plus dynamic create actions from AI Data Access config."""
         instructions = RESPONSE_SCHEMA_INSTRUCTIONS
+        # Real bug, 2026-08-05 audit (M3): the base schema always advertised
+        # create_quote/create_ticket as valid actions regardless of the admin's
+        # auto_create_quote/auto_create_ticket settings. With either disabled, the LLM
+        # could still choose that action - nothing in the dispatch chain handles it,
+        # action_taken silently stayed "none", and nothing was logged. An explicit
+        # override note (not editing the static schema text, which is used everywhere
+        # and easy to get subtly wrong) is the same technique already proven for this
+        # project's other prompt-following fixes.
+        disabled_notes = []
+        if not config.get("auto_create_quote", True):
+            disabled_notes.append(
+                '- "create_quote" is DISABLED right now - never set action to '
+                '"create_quote". If the customer wants a quote, use "escalate" instead.'
+            )
+        if not config.get("auto_create_ticket", True):
+            disabled_notes.append(
+                '- "create_ticket" is DISABLED right now - never set action to '
+                '"create_ticket". If the customer needs a support ticket, use '
+                '"escalate" instead.'
+            )
+        if disabled_notes:
+            instructions = instructions + "\n" + "\n".join(disabled_notes)
         if not config.get("data_access_enabled", True):
             return instructions
         create_configs = (

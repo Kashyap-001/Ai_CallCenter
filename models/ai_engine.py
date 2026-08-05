@@ -321,6 +321,19 @@ class AICallcenterEngine(models.AbstractModel):
                     f"{reply} I've logged support ticket #{ticket.id} for you.",
                     config,
                 )
+        elif action in ("create_quote", "create_ticket"):
+            # Real bug, 2026-08-05 audit (M3): reachable when the LLM chose this action
+            # despite the disabled-action override note now added to the system prompt
+            # (models/ai_engine_prompt.py) - a free/lightweight model can still ignore
+            # instructions. Previously fell straight through to here with action_taken
+            # silently staying "none" and nothing logged. Now at least visible, same
+            # "make a silent gap loud via logging" fix already used for the 2026-07-16
+            # missing-confidence bug.
+            _logger.warning(
+                "AI Call Center: LLM chose action=%s for conversation %s but it is "
+                "disabled in Settings (auto_create_%s=False) - ignoring.",
+                action, conversation.id, action.replace("create_", ""),
+            )
         elif config.get("data_access_enabled") and action not in ("none", "escalate", "create_quote", "create_ticket"):
             record = self._create_via_data_access(action, conversation, partner, config, ai_data)
             if record:

@@ -337,16 +337,46 @@ class DiscussChannel(models.Model):
 
         partner = self._pways_ai_resolve_customer_partner(message)
 
-        self.env["ai.callcenter.queue"].sudo().create({
-            "partner_id": partner.id if partner else False,
-            "channel_id": self.id,
-            "channel_type": "livechat",
-            "body": plain_body,
-            # Capture the company that's actually correct right now (already resolved by
-            # Odoo's normal per-request/website routing) - defensive, don't rely solely
-            # on the field default once this call is wrapped in .sudo().
-            "company_id": self.env.company.id,
-        })
+        try:
+            self.env["ai.callcenter.queue"].sudo().create({
+                "partner_id": partner.id if partner else False,
+                "channel_id": self.id,
+                "channel_type": "livechat",
+                "body": plain_body,
+                # Capture the company that's actually correct right now (already resolved
+                # by Odoo's normal per-request/website routing) - defensive, don't rely
+                # solely on the field default once this call is wrapped in .sudo().
+                "company_id": self.env.company.id,
+            })
+        except Exception:
+            # Real bug, 2026-08-05 audit (M1): a queue.create() failure here used to be
+            # swallowed by message_post()'s outer log-only except (see above) with zero
+            # customer-visible signal and zero failure-log entry - the message was simply
+            # lost. Now logged to the same failure log every other error path uses, and
+            # the customer gets the same "having trouble" handoff instead of silence.
+            _logger.exception(
+                "AI Call Center: failed to enqueue inbound message on channel %s", self.id
+            )
+            engine = self.env["ai.callcenter.engine"].sudo()
+            config = engine._get_config(company=self.env.company)
+            handoff_message = (
+                (config.get("failure_handoff_message") or "").strip()
+                or "I'm sorry - I'm having trouble right now. A representative will help "
+                "you shortly. Please stay connected."
+            )
+            engine._log_failure(
+                "queue_failure",
+                "queue.create() raised while enqueueing an inbound livechat message",
+                channel=self,
+                channel_type="livechat",
+                partner=partner,
+                customer_message=plain_body,
+                handoff_message=handoff_message,
+            )
+            self.sudo().message_post(
+                body=handoff_message, message_type="comment", subtype_xmlid="mail.mt_comment",
+            )
+            return
         cron = self.env.ref("pways_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
         if cron:
             cron.sudo()._trigger()
