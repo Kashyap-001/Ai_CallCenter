@@ -96,6 +96,7 @@
                         </group>
                         <group>
                             <field name="content_type" widget="radio"/>
+                            <field name="auto_structure" invisible="content_type != 'text'"/>
                             <field name="category" placeholder="e.g. Curriculum, Policies"/>
                             <field name="tag_ids" widget="many2many_tags"
                                    options="{'color_field': 'color'}"

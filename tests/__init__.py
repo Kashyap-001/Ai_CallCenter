@@ -5,6 +5,7 @@ from . import test_data_access
 from . import test_empty_content_retry
 from . import test_escalation_flow
 from . import test_fulltext_search
+from . import test_auto_structure
 from . import test_heading_chunking
 from . import test_knowledge_pdf
 from . import test_knowledge_qa_import

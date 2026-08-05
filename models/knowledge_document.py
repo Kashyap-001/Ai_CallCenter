@@ -16,6 +16,9 @@ _logger = logging.getLogger(__name__)
 CHUNK_SIZE = 2000
 CHUNK_OVERLAP = 250
 SUPPORTED_EXTENSIONS = (".md", ".markdown")
+# ponytail: one LLM call, no chunk-and-merge for oversized input - skip auto-structuring
+# above this size rather than risk truncating/timing out on a huge paste.
+AUTO_STRUCTURE_MAX_CHARS = 12000
 
 
 class AICallcenterKnowledgeDocument(models.Model):
@@ -137,6 +140,14 @@ class AICallcenterKnowledgeDocument(models.Model):
         default=False,
         help="System-managed document holding knowledge auto-learned from verified "
              "conversations/tickets rather than an uploaded file.",
+    )
+    auto_structure = fields.Boolean(
+        string="Auto-structure with AI",
+        default=False,
+        help="For Text content with no '## Section' headings, ask the configured chat LLM "
+             "to insert them before chunking (e.g. a pasted story with no manual formatting). "
+             "Skipped if the file already has '## ' headings. Falls back to unstructured "
+             "chunking on any AI failure or if the AI appears to have dropped content.",
     )
 
     @api.depends("content_type")
@@ -698,6 +709,40 @@ class AICallcenterKnowledgeDocument(models.Model):
                 lines_out[-1] = f"{lines_out[-1]} {stripped}"
         return "\n".join(lines_out).strip()
 
+    def _auto_structure_with_llm(self, raw_text):
+        """Ask the configured chat LLM to insert '## Section' headings into unheaded text
+        so it chunks by topic instead of blind 2000-char windows. Reuses the same
+        _call_llm path as knowledge-rerank - no separate provider/key needed. Copy-only:
+        the AI is told to insert headings, never rewrite/shorten content. Falls back to
+        the original text (still gets chunked, just blindly) on any failure, missing
+        provider, oversized input, or if the result looks like content got dropped."""
+        if len(raw_text) > AUTO_STRUCTURE_MAX_CHARS:
+            return raw_text
+        engine = self.env["ai.callcenter.engine"].sudo()
+        config = engine._get_config(company=self.company_id or self.env.company)
+        if not config.get("api_key") and config.get("provider") != "custom":
+            return raw_text
+        prompt = (
+            "Add Markdown '## Short Title' heading lines to structure the text below into "
+            "logical sections (one per scene, chapter, or topic change). Do NOT summarize, "
+            "rewrite, shorten, or remove any sentence - copy the original text exactly, only "
+            "inserting heading lines between sections.\n\n"
+            'Reply with ONLY JSON, no other text: {"structured_markdown": "<full text with '
+            'headings inserted>"}'
+        )
+        result, error = engine._call_llm(
+            config, prompt, [{"role": "user", "content": raw_text}], deadline_seconds=30
+        )
+        structured = (result or {}).get("structured_markdown") or (result or {}).get("reply")
+        if error or not structured:
+            return raw_text
+        # Safety net: if stripping the inserted headings leaves noticeably less text than
+        # the original, the AI dropped content - trust the original over a lossy rewrite.
+        stripped = re.sub(r"(?m)^#{1,6}\s.*$", "", structured).strip()
+        if len(stripped) < len(raw_text) * 0.85:
+            return raw_text
+        return structured
+
     def _process_document(self):
         self.ensure_one()
         if not self._has_processable_content():
@@ -722,6 +767,12 @@ class AICallcenterKnowledgeDocument(models.Model):
         try:
             raw = base64.b64decode(self.file_data)
             raw_md = self._normalize_markdown_upload(self._extract_text_pages(raw)[0])
+            if (
+                self.auto_structure
+                and self.content_type == "text"
+                and not re.search(r"(?m)^##\s", raw_md)
+            ):
+                raw_md = self._auto_structure_with_llm(raw_md)
             pages_plain = self._validate_markdown_format(raw_md)
             converted = "\n\n".join(p for p in pages_plain if p.strip()).strip()
             self.write({"converted_text": converted or False})
