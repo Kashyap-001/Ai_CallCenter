@@ -22,14 +22,6 @@ class TestKnowledgePdf(TransactionCase):
             "file_data": self._md_file(md_content),
         })
 
-    def test_to_readable_text_fixes_hyphenation_and_spacing(self):
-        doc = self.env["ai.callcenter.knowledge.document"].new({})
-        raw = "We offer free ship-\nment on orders over $50.\n\nStandard   delivery takes 3-5 days."
-        readable = doc._to_readable_text(raw)
-        self.assertIn("free shipment", readable)
-        self.assertNotIn("ship-\n", readable)
-        self.assertIn("Standard delivery", readable)
-
     def test_rejects_non_markdown_upload(self):
         with self.assertRaises(UserError):
             self.env["ai.callcenter.knowledge.document"].create({

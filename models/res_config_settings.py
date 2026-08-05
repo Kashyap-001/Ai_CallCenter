@@ -64,9 +64,14 @@ class ResConfigSettings(models.TransientModel):
         "chatbot.script",
         string="Welcome Chatbot Script",
         config_parameter="pways_ai_callcenter.chatbot_script_id",
-        help="Assign this chatbot script to your Live Chat channel rules "
-             "(Live Chat → Channels → Rules). It provides the welcome menu "
-             "before the AI assistant takes over.",
+        # L10 fix, 2026-08-05 audit: this field is a reference/reminder only - nothing in
+        # this module reads pways_ai_callcenter.chatbot_script_id automatically. The old
+        # wording ("It provides the welcome menu") read like this Settings field itself
+        # wires the script in, which it does not - the admin still has to manually assign
+        # it under Live Chat → Channels → Rules for it to take effect.
+        help="Reference only - pick the chatbot script you use for the welcome menu here "
+             "as a reminder, then assign that SAME script under Live Chat → Channels → "
+             "Rules yourself. This field does not configure anything automatically.",
     )
     ai_cc_knowledge_enabled = fields.Boolean(
         string="Use Knowledge Documents",

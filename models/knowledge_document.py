@@ -500,81 +500,13 @@ class AICallcenterKnowledgeDocument(models.Model):
         text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
         return text.strip() + "\n"
 
-    def _paragraphs_to_markdown_lines(self, text):
-        lines = []
-        for para in (text or "").split("\n\n"):
-            para = para.strip()
-            if not para:
-                continue
-            if len(para) < 80 and para.isupper() and " " in para:
-                lines.extend([f"## {para.title()}", ""])
-            elif len(para) < 60 and para.endswith(":") and "\n" not in para:
-                lines.extend([f"### {para[:-1].strip()}", ""])
-            else:
-                lines.append(para)
-            lines.append("")
-        return lines
-
-    def _build_markdown_content(self, pages, plain_text=None):
-        """Convert any extracted document content into a Markdown file body."""
-        self.ensure_one()
-        lines = [f"# {self.name}", ""]
-        if self.description:
-            lines.extend([self.description.strip(), ""])
-        if self.category:
-            lines.extend([f"**Category:** {self.category}", ""])
-        if self.filename:
-            lines.extend([f"**Source:** `{self.filename}`", ""])
-        lines.extend(["---", ""])
-
-        source_text = plain_text or "\n\n".join(p for p in (pages or []) if p.strip()).strip()
-
-        if self.content_type == "options":
-            lines.extend(["## Options", ""])
-            for option in self._parse_options_text(source_text):
-                lines.extend([
-                    f"### {option['key']}. {option['label']}",
-                    "",
-                    option["answer"],
-                    "",
-                ])
-            return "\n".join(lines).strip() + "\n"
-
-        if self.content_type in ("qa", "mcq"):
-            title = "## Multiple Choice Questions" if self.content_type == "mcq" else "## Questions & Answers"
-            lines.extend([title, ""])
-            for index, qa in enumerate(self._get_qa_pairs(source_text, pages=pages), start=1):
-                qnum = qa.get("number") or index
-                lines.extend([
-                    f"### Q{qnum}. {qa['question']}",
-                    "",
-                ])
-                for key in sorted((qa.get("options") or {}).keys()):
-                    lines.append(f"{key}) {qa['options'][key]}")
-                if qa.get("options"):
-                    lines.append("")
-                if qa.get("correct_key"):
-                    lines.extend([f"**Answer: {qa['correct_key']}**", ""])
-                else:
-                    lines.extend([qa["answer"], ""])
-            return "\n".join(lines).strip() + "\n"
-
-        if len([p for p in (pages or []) if (p or "").strip()]) > 1:
-            for page_idx, page_text in enumerate(pages, start=1):
-                if not (page_text or "").strip():
-                    continue
-                lines.extend([f"## Page {page_idx}", ""])
-                lines.extend(self._paragraphs_to_markdown_lines(page_text))
-        else:
-            lines.extend(self._paragraphs_to_markdown_lines(source_text))
-
-        return "\n".join(lines).strip() + "\n"
-
     def _save_markdown_artifact(self, markdown_content, replace_upload=False):
         """Persist Markdown text and downloadable .md binary on the document.
 
-        When replace_upload is True (PDF/DOCX uploads), the uploaded file is
-        replaced with the generated .md so only Markdown is kept on the record.
+        replace_upload is currently always False (ingestion is markdown-only - see
+        SUPPORTED_EXTENSIONS at the top of this file); the parameter is left in place
+        rather than removed since it's the natural hook for a future
+        PDF/DOCX-uploaded-then-converted-to-.md feature if that's ever rebuilt.
         """
         self.ensure_one()
         markdown_content = (markdown_content or "").strip()
@@ -618,38 +550,6 @@ class AICallcenterKnowledgeDocument(models.Model):
                 })
         return options
 
-    def _to_readable_text(self, text):
-        """Normalize raw file/PDF extraction into clean searchable plain text."""
-        if not text:
-            return ""
-        text = unicodedata.normalize("NFKC", text)
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
-        text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
-        # Common PDF ligatures / odd whitespace
-        text = text.replace("\u00a0", " ").replace("\ufeff", "")
-        # De-hyphenate words split across lines: "ship-\nment" -> "shipment"
-        text = re.sub(r"(\w)-\s*\n\s*(\w)", r"\1\2", text)
-        # Join broken lines inside paragraphs; keep blank lines as paragraph breaks
-        paragraphs = []
-        buffer = []
-        for line in text.split("\n"):
-            stripped = re.sub(r"[ \t]+", " ", line).strip()
-            if not stripped:
-                if buffer:
-                    paragraphs.append(" ".join(buffer))
-                    buffer = []
-                continue
-            if buffer and not buffer[-1].endswith((".", "!", "?", ":", ";")):
-                buffer.append(stripped)
-            elif buffer:
-                paragraphs.append(" ".join(buffer))
-                buffer = [stripped]
-            else:
-                buffer = [stripped]
-        if buffer:
-            paragraphs.append(" ".join(buffer))
-        return "\n\n".join(p for p in paragraphs if p).strip()
-
     def _looks_like_mcq_document(self, text):
         text = text or ""
         option_lines = len(re.findall(
@@ -670,7 +570,7 @@ class AICallcenterKnowledgeDocument(models.Model):
         return option_lines >= 3 and answer_lines >= 1 and question_lines >= 1
 
     def _to_readable_mcq_text(self, text):
-        """Normalize PDF text while keeping MCQ option and answer lines separate."""
+        """Normalize uploaded markdown text while keeping MCQ option and answer lines separate."""
         if not text:
             return ""
         text = unicodedata.normalize("NFKC", text)

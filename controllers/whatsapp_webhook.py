@@ -61,7 +61,12 @@ class AICallcenterWhatsappWebhook(http.Controller):
         token = params.get("hub.verify_token")
         challenge = params.get("hub.challenge", "")
         cfg = request.env["ai.callcenter.whatsapp.api"].sudo()._get_config()
-        if mode == "subscribe" and token and token == cfg.get("verify_token"):
+        # L4 fix, 2026-08-05 audit: hmac.compare_digest instead of == - closes a timing-
+        # attack surface on the one-time setup handshake token (low practical risk given
+        # it's a one-time value, but the fix is free).
+        if mode == "subscribe" and token and hmac.compare_digest(
+            token, cfg.get("verify_token") or ""
+        ):
             return request.make_response(challenge, status=200)
         return request.make_response("Forbidden", status=403)
 
@@ -83,20 +88,44 @@ class AICallcenterWhatsappWebhook(http.Controller):
             for change in entry.get("changes", []):
                 value = change.get("value", {})
                 for message in value.get("messages", []):
-                    if message.get("type") != "text":
-                        continue
-                    body = (message.get("text") or {}).get("body", "").strip()
-                    if not body:
-                        continue
-                    wamid = message.get("id")
-                    if wamid and request.env["ai.callcenter.queue"].sudo().search_count(
-                        [("whatsapp_message_id", "=", wamid)]
-                    ):
-                        # Meta retries webhook delivery on timeout/non-200 - already queued.
-                        continue
-                    phone = message.get("from")
-                    partner = self._find_or_create_partner(phone, value)
-                    self._enqueue_message(partner, body, wamid=wamid)
+                    try:
+                        self._process_one_message(message, value)
+                    except Exception:
+                        # L2 fix, 2026-08-05 audit: this loop used to have no try/except -
+                        # one bad message (unexpected shape, a downstream ORM error, etc.)
+                        # raised uncaught, aborting the rest of this webhook call's batch
+                        # with an HTTP 500 and relying entirely on Meta's external retry to
+                        # recover the OTHER messages in the same payload too, not just the
+                        # one that failed.
+                        _logger.exception(
+                            "AI Call Center: failed to process one WhatsApp message in "
+                            "this webhook batch, continuing with the rest"
+                        )
+
+    def _process_one_message(self, message, value):
+        if message.get("type") != "text":
+            # L1 fix, 2026-08-05 audit: previously silently continue'd with zero log - a
+            # customer sending a photo/voice note/location got no response and nothing
+            # recorded that it happened at all. A customer-facing "we only support text
+            # right now" auto-reply was considered and deliberately left out of scope here
+            # (a product decision, not a cleanup fix) - this just makes the drop visible.
+            _logger.info(
+                "AI Call Center: ignoring non-text WhatsApp message (type=%s) from %s",
+                message.get("type"), message.get("from"),
+            )
+            return
+        body = (message.get("text") or {}).get("body", "").strip()
+        if not body:
+            return
+        wamid = message.get("id")
+        if wamid and request.env["ai.callcenter.queue"].sudo().search_count(
+            [("whatsapp_message_id", "=", wamid)]
+        ):
+            # Meta retries webhook delivery on timeout/non-200 - already queued.
+            return
+        phone = message.get("from")
+        partner = self._find_or_create_partner(phone, value)
+        self._enqueue_message(partner, body, wamid=wamid)
 
     @log_controller_method
     def _find_or_create_partner(self, phone, value):

@@ -106,14 +106,66 @@ class TestWhatsappWebhook(HttpCase):
                 }]
             }]
         }
-        response = self.url_open(
-            self._webhook_url(),
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-        )
+        # L1 fix, 2026-08-05 audit: previously silently continue'd with zero log - now
+        # logged for visibility. Mocking the logger directly rather than assertLogs -
+        # HttpCase dispatches url_open()'s request through a real HTTP round-trip, and
+        # assertLogs did not reliably capture records from that path in this environment
+        # (same class of surprise already hit once tonight with a different test).
+        with patch(
+            "odoo.addons.pways_ai_callcenter.controllers.whatsapp_webhook._logger"
+        ) as mock_logger:
+            response = self.url_open(
+                self._webhook_url(),
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
         self.assertEqual(response.status_code, 200)
+        self.assertTrue(mock_logger.info.called)
+        self.assertIn("ignoring non-text", mock_logger.info.call_args.args[0])
         after = self.env["ai.callcenter.queue"].sudo().search_count([("channel_type", "=", "whatsapp")])
         self.assertEqual(before, after, "Non-text messages should not enqueue a job")
+
+    def test_one_bad_message_does_not_abort_the_rest_of_the_batch(self):
+        """Regression test, 2026-08-05 audit (L2): the per-message loop had no
+        try/except - one message raising mid-processing used to abort the rest of that
+        webhook call's batch entirely. Forces a real exception on the first of two
+        messages (via a mock, since the real parsing code is already defensive enough
+        that no naturally-malformed payload raises) and confirms the second, unrelated
+        message still gets enqueued."""
+        from odoo.addons.pways_ai_callcenter.controllers.whatsapp_webhook import (
+            AICallcenterWhatsappWebhook,
+        )
+        before = self.env["ai.callcenter.queue"].sudo().search_count([("channel_type", "=", "whatsapp")])
+        payload = {
+            "entry": [{
+                "changes": [{
+                    "value": {
+                        "messages": [
+                            {"type": "text", "text": {"body": "First"}, "from": "14155550302"},
+                            {"type": "text", "text": {"body": "Second"}, "from": "14155550303"},
+                        ],
+                    }
+                }]
+            }]
+        }
+        real_find_or_create = AICallcenterWhatsappWebhook._find_or_create_partner
+
+        def _raise_once_then_real(self, phone, value):
+            if phone == "14155550302":
+                raise RuntimeError("simulated failure on the first message")
+            return real_find_or_create(self, phone, value)
+
+        with patch.object(
+            AICallcenterWhatsappWebhook, "_find_or_create_partner", _raise_once_then_real,
+        ):
+            response = self.url_open(
+                self._webhook_url(),
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+        self.assertEqual(response.status_code, 200)
+        after = self.env["ai.callcenter.queue"].sudo().search_count([("channel_type", "=", "whatsapp")])
+        self.assertEqual(after, before + 1, "the second message must still be enqueued")
 
     def test_invalid_json_payload_returns_400(self):
         response = self.url_open(

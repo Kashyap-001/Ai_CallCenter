@@ -142,6 +142,22 @@ class TestSemanticSearch(TransactionCase):
             results = self.Chunk.search_relevant("totally different search text", limit=5)
         self.assertNotIn(stale_chunk, results)
 
+    def test_option_chunks_never_get_embeddings_generated(self):
+        """Regression test, 2026-08-05 audit (L6): option-type chunks are permanently
+        excluded from every embedding-search domain (they're matched by
+        find_option_match's exact-key lookup instead), so generating an embedding for
+        one was pure wasted cost. Confirms _refresh_embeddings now skips them."""
+        with patch.object(
+            type(self.Chunk), "_generate_embeddings_batch",
+            side_effect=AssertionError("must not be called for option chunks"),
+        ):
+            chunk = self.Chunk.create({
+                "document_id": self.document.id,
+                "name": "Option 1", "content": "Pricing information",
+                "chunk_type": "option", "option_key": "1",
+            })
+        self.assertFalse(chunk.embedding)
+
     def test_tag_assignment(self):
         Tag = self.env["ai.callcenter.knowledge.tag"].sudo()
         tag = Tag.create({"name": "Shipping Topic"})

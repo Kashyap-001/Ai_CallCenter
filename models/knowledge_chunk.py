@@ -219,7 +219,15 @@ class AICallcenterKnowledgeChunk(models.Model):
         config = self._get_embedding_config()
         if not config:
             return
-        texts_by_id = {chunk.id: chunk._embeddable_text() for chunk in self}
+        # L6 fix, 2026-08-05 audit: "option" chunks (menu entries, find_option_match's own
+        # exact-key matcher) are permanently excluded from every embedding-search domain
+        # (search_relevant's candidate query filters to chunk_type in ('text', 'qa') for
+        # the fts pass and excludes 'option' from the embedding pass too) - they can never
+        # actually be matched via embeddings, so generating one for them was pure wasted
+        # API/local-model cost on every create/write.
+        texts_by_id = {
+            chunk.id: chunk._embeddable_text() for chunk in self if chunk.chunk_type != "option"
+        }
         texts_by_id = {cid: text for cid, text in texts_by_id.items() if text}
         if not texts_by_id:
             return
@@ -672,6 +680,12 @@ class AICallcenterKnowledgeChunk(models.Model):
                 score = self._score_qa_chunk(chunk, tokens, query)
             else:
                 score = sum(self._count_token_occurrences(content_lower, token) for token in tokens)
+                # L7 fix, 2026-08-05 audit: same cap search_relevant already applies to
+                # this exact raw-occurrence signal (see _MAX_KEYWORD_SCORE above) - a long
+                # chunk with repeated tokens shouldn't out-rank a short, precisely on-topic
+                # one purely on word count here either. Applied before the name/question
+                # bonuses below, which are separate signals, not part of what's capped.
+                score = min(score, self._MAX_KEYWORD_SCORE)
             score += sum(2 for token in tokens if token in name_lower)
             if chunk.chunk_type != "qa":
                 score += sum(3 * self._count_token_occurrences(question_lower, token) for token in tokens)
@@ -714,9 +728,14 @@ class AICallcenterKnowledgeChunk(models.Model):
               AND d.state = 'ready'
               AND c.chunk_type IN ('text', 'qa')
               AND c.fts @@ to_tsquery('english', %(query)s)
-              AND (d.expiry_date IS NULL OR d.expiry_date >= CURRENT_DATE)
+              AND (d.expiry_date IS NULL OR d.expiry_date >= %(today)s)
         """
-        params = {"query": tsquery, "limit": limit}
+        # L5 fix, 2026-08-05 audit: bind the same Python-computed "today"
+        # (fields.Date.context_today, matching _availability_domain's ORM-path check)
+        # instead of the DB server's own CURRENT_DATE - the two could disagree by up to a
+        # day right at a document's expiry boundary depending on timezone config. Passing
+        # one shared value structurally prevents this drift going forward, not just today.
+        params = {"query": tsquery, "limit": limit, "today": fields.Date.context_today(self)}
         if company_id:
             sql += " AND (d.company_id IS NULL OR d.company_id = %(company_id)s)"
             params["company_id"] = company_id

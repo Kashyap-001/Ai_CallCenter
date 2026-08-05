@@ -2,6 +2,7 @@ from . import test_catalog_snippet
 from . import test_credential_access
 from . import test_failure_handoff
 from . import test_action_gating
+from . import test_keyword_score_cap
 from . import test_llm_dispatch_providers
 from . import test_queue_create_failure
 from . import test_reply_chunking_delivery
