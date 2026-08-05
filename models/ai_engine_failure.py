@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Failure logging, handoff, and queue error handling."""
+import logging
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.tools import config as odoo_config
@@ -10,6 +12,8 @@ from odoo.addons.pways_ai_callcenter.models.engine_constants import (
     RESPONSE_SCHEMA_INSTRUCTIONS,
 )
 from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+
+_logger = logging.getLogger(__name__)
 
 
 class AICallcenterEngine(models.AbstractModel):

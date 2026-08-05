@@ -1,4 +1,7 @@
 from . import test_catalog_snippet
+from . import test_credential_access
+from . import test_failure_handoff
+from . import test_reply_chunking_delivery
 from . import test_agentic_tools
 from . import test_chatbot_handoff
 from . import test_data_access

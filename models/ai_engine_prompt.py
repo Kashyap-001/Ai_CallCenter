@@ -163,23 +163,28 @@ class AICallcenterEngine(models.AbstractModel):
             return None
 
         create_vals = dict(ai_data.get("create_vals") or {})
+
+        # Trusted, server-computed fallback defaults - kept separate from create_vals
+        # (LLM-supplied, filtered through create_field_names) so they can never be
+        # silently dropped by an admin editing that whitelist (real bug, 2026-08-05 audit:
+        # a "Create Support Ticket"/"Create Sales Lead" config missing "name" in
+        # create_field_names would crash ticket/lead creation outright, or silently lose
+        # priority/category, since these were previously applied via create_vals.setdefault
+        # and therefore filtered like any other LLM-supplied field). _build_create_vals
+        # applies extra_vals via setdefault too, so an LLM-supplied + whitelisted value
+        # still wins over these fallbacks - same precedence as before, just whitelist-proof.
+        extra_vals = {}
         if action_key == "create_ticket":
-            create_vals.setdefault("name", ai_data.get("ticket_category") or "Customer Query via AI Agent")
-            create_vals.setdefault(
-                "description", ai_data.get("ticket_summary") or ai_data.get("reply") or ""
-            )
+            extra_vals["name"] = ai_data.get("ticket_category") or "Customer Query via AI Agent"
+            extra_vals["description"] = ai_data.get("ticket_summary") or ai_data.get("reply") or ""
             priority = str(ai_data.get("ticket_priority") or "1")
             if priority in ("0", "1", "2", "3"):
-                create_vals.setdefault("priority", priority)
-            create_vals.setdefault("category", ai_data.get("ticket_category") or "")
+                extra_vals["priority"] = priority
+            extra_vals["category"] = ai_data.get("ticket_category") or ""
         elif action_key == "create_lead":
-            create_vals.setdefault("name", (ai_data.get("reply") or "Sales interest via AI Agent")[:100])
-            create_vals.setdefault("description", ai_data.get("full_answer") or ai_data.get("reply") or "")
+            extra_vals["name"] = (ai_data.get("reply") or "Sales interest via AI Agent")[:100]
+            extra_vals["description"] = ai_data.get("full_answer") or ai_data.get("reply") or ""
 
-        # Trusted, server-computed routing - kept separate from create_vals (LLM-supplied,
-        # filtered through create_field_names) since these must never be subject to that
-        # whitelist or freely settable by the AI's own output.
-        extra_vals = {}
         if access.model_name == "ai.callcenter.support.ticket":
             team = self.env["ai.callcenter.support.team"].sudo().resolve_team_for_intent(
                 ai_data.get("intent"),
@@ -230,7 +235,14 @@ class AICallcenterEngine(models.AbstractModel):
             f"Customer question: {query}\n\nCandidate sections:\n{candidates_text}\n\n"
             f'JSON format: {{"relevant_ids": [up to {limit} candidate numbers above, most relevant first]}}'
         )
-        result, error = self._call_llm(config, judge_prompt, [{"role": "user", "content": query}])
+        # Real production incident, 2026-08-03: this optional reranking call shared the
+        # main reply call's full retry budget, and the two stacking together could exceed
+        # Odoo's own cron job time limit (120s) - the whole worker got force-killed
+        # mid-transaction. This call already falls back to the keyword order on any
+        # failure below, so it should fail fast rather than retry hard like the main call.
+        result, error = self._call_llm(
+            config, judge_prompt, [{"role": "user", "content": query}], deadline_seconds=15
+        )
         if error or not result or not isinstance(result.get("relevant_ids"), list):
             return chunks[:limit]
         ranked_ids = []

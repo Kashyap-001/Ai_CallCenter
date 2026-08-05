@@ -38,7 +38,10 @@ class AICallcenterEngine(models.AbstractModel):
         reply = self._format_chat_reply(reply, config)
         if channel_type == "livechat":
             author = channel._pways_ai_author_partner()
-            chunks = [reply] if reply else []
+            if reply and config.get("reply_chunked", True):
+                chunks = self._split_reply_chunks(reply)
+            else:
+                chunks = [reply] if reply else []
             delay = max(0.4, (config.get("reply_chunk_delay_ms") or 900) / 1000.0)
             suggested = []
             if config.get("quick_answer_enabled", True):

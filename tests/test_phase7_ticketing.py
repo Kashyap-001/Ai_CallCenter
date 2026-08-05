@@ -152,6 +152,70 @@ class TestIntentCrmStageMapping(TransactionCase):
 
 
 @tagged("post_install", "-at_install")
+class TestTicketLeadDefaultsSurviveNarrowWhitelist(TransactionCase):
+    """Regression test, 2026-08-05 audit (H2): ticket/lead creation defaults
+    (name/description/priority/category) must survive even if an admin edits
+    create_field_names down to a narrow whitelist - they're server-computed fallbacks,
+    not LLM-supplied data, and must not go through extra_vals's sibling create_vals
+    whitelist. Before the fix these were applied via create_vals.setdefault(...), so a
+    whitelist missing "name" would crash ticket/lead creation outright."""
+
+    def _narrow_whitelist(self, action_key, fields_csv):
+        access = self.env["ai.callcenter.data.access"].sudo().search(
+            [("create_action_key", "=", action_key)], limit=1
+        )
+        self.assertTrue(access, f"no shipped data-access config for {action_key}")
+        access.create_field_names = fields_csv
+        return access
+
+    def test_ticket_gets_engine_defaults_even_with_name_dropped_from_whitelist(self):
+        self._narrow_whitelist("create_ticket", "description")
+        partner = self.env["res.partner"].create({"name": "Narrow Whitelist Ticket Customer"})
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": partner.id, "channel_type": "livechat",
+        })
+        engine = self.env["ai.callcenter.engine"].sudo()
+        ticket = engine._create_via_data_access(
+            "create_ticket", conversation, partner, {},
+            {"create_vals": {}, "ticket_category": "Billing", "ticket_priority": "2",
+             "ticket_summary": "Customer billing question"},
+        )
+        self.assertTrue(ticket)
+        self.assertEqual(ticket.name, "Billing")
+        self.assertEqual(ticket.priority, "2")
+        self.assertEqual(ticket.category, "Billing")
+
+    def test_lead_gets_engine_defaults_even_with_name_dropped_from_whitelist(self):
+        self._narrow_whitelist("create_lead", "description")
+        partner = self.env["res.partner"].create({"name": "Narrow Whitelist Lead Customer"})
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": partner.id, "channel_type": "livechat",
+        })
+        engine = self.env["ai.callcenter.engine"].sudo()
+        lead = engine._create_via_data_access(
+            "create_lead", conversation, partner, {},
+            {"create_vals": {}, "reply": "Interested in the enterprise plan"},
+        )
+        self.assertTrue(lead)
+        self.assertEqual(lead.name, "Interested in the enterprise plan")
+
+    def test_llm_supplied_whitelisted_name_still_wins_over_the_default(self):
+        """Precedence unchanged by the fix: if the LLM supplies a whitelisted "name",
+        it still wins over the engine's fallback default."""
+        self._narrow_whitelist("create_ticket", "name,description")
+        partner = self.env["res.partner"].create({"name": "LLM Name Wins Customer"})
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": partner.id, "channel_type": "livechat",
+        })
+        engine = self.env["ai.callcenter.engine"].sudo()
+        ticket = engine._create_via_data_access(
+            "create_ticket", conversation, partner, {},
+            {"create_vals": {"name": "LLM-chosen ticket title"}, "ticket_category": "Billing"},
+        )
+        self.assertEqual(ticket.name, "LLM-chosen ticket title")
+
+
+@tagged("post_install", "-at_install")
 class TestPartner360View(TransactionCase):
     """7.10 Partner 360 view — smart button showing all AI conversations for the customer."""
 
