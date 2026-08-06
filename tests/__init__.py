@@ -19,6 +19,7 @@ from . import test_knowledge_qa_import
 from . import test_knowledge_scoping
 from . import test_livechat_multi_message
 from . import test_llm_provider
+from . import test_odoobot_self_reply
 from . import test_llm_rerank
 from . import test_menu_security
 from . import test_phase1_features

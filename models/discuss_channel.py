@@ -264,11 +264,27 @@ class DiscussChannel(models.Model):
     def _to_store(self, store, fields):
         super()._to_store(store, fields)
 
+    @api.model
+    def _pways_ai_partner_is_internal(self, partner):
+        """True if this partner is linked to ANY Odoo user, active or not.
+
+        Real bug found 2026-08-06: plain `partner.user_ids` respects Odoo's default
+        active_test, so it comes back EMPTY for a partner whose only linked user is
+        inactive - which is exactly OdooBot (`res.users` id 1, `__system__`, always
+        `active=False`). Any AI-authored message posted with no explicit author_id
+        (e.g. a cron's `message_post`, which defaults to `self.env.user`, OdooBot
+        during cron execution) was silently misidentified as customer input by every
+        `.user_ids`-based guard, got enqueued, and the AI ended up replying to its own
+        message - the "2 replies for 1 message" bug seen live in the demo recording.
+        Use this helper everywhere a partner needs to be recognized as internal/bot,
+        not the raw `.user_ids` truthiness check."""
+        return bool(partner.with_context(active_test=False).user_ids)
+
     def _pways_ai_resolve_customer_partner(self, message):
         """Resolve the customer partner for Odoo 19 livechat (partner or guest authors)."""
         self.ensure_one()
         author = message.author_id
-        if author and not author.user_ids:
+        if author and not self._pways_ai_partner_is_internal(author):
             return author
 
         guest = message.author_guest_id
@@ -290,7 +306,9 @@ class DiscussChannel(models.Model):
             if partner:
                 return partner
 
-        customer_partners = self.channel_partner_ids.filtered(lambda p: not p.user_ids)
+        customer_partners = self.channel_partner_ids.filtered(
+            lambda p: not self._pways_ai_partner_is_internal(p)
+        )
         return customer_partners[:1] if customer_partners else self.env["res.partner"]
 
     def _pways_ai_is_bot_author(self, author):
@@ -325,7 +343,7 @@ class DiscussChannel(models.Model):
             return
 
         author = message.author_id
-        if author and author.user_ids:
+        if author and self._pways_ai_partner_is_internal(author):
             return
         if self._pways_ai_is_bot_author(author):
             return
