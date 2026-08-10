@@ -216,6 +216,42 @@ class TestScheduledFollowups(TransactionCase):
         lead.invalidate_recordset()
         self.assertFalse(lead.ai_followup_sent)
 
+    def test_db_error_mid_batch_recovers_and_processes_remaining_leads(self):
+        """Real bug, 2026-08-10: a DB-level error partway through one lead's follow-up
+        used to leave the cursor's whole transaction aborted with no rollback, so every
+        later record in the same batch silently failed too (and in production, where
+        the per-record commit() actually runs, the entire cron job crashed)."""
+        lead1 = self.env["crm.lead"].sudo().create({
+            "name": "Lead one", "ai_generated": True, "ai_conversation_id": self._conversation().id,
+        })
+        lead2 = self.env["crm.lead"].sudo().create({
+            "name": "Lead two", "ai_generated": True, "ai_conversation_id": self._conversation().id,
+        })
+        self._backdate_create_date("crm_lead", lead1.id, 5)
+        self._backdate_create_date("crm_lead", lead2.id, 5)
+
+        call_count = {"n": 0}
+
+        def fake_send_followup_reminder(engine_self, conversation, reminder_text, action_taken="followup_reminder"):
+            call_count["n"] += 1
+            if call_count["n"] == 1:
+                # Simulate the real failure shape: some real DB-level error happens
+                # while handling this record, aborting the whole cursor's transaction.
+                with self.assertRaises(Exception):
+                    self.env.cr.execute("SELECT this_column_does_not_exist FROM crm_lead")
+                raise Exception("simulated mid-batch DB failure")
+            return True
+
+        with patch.object(
+            type(self.env["ai.callcenter.engine"]), "_send_followup_reminder", fake_send_followup_reminder
+        ):
+            self.env["crm.lead"]._cron_ai_followup_stale_leads()
+
+        self.env.cr.flush()  # would raise InFailedSqlTransaction without the rollback fix
+        lead1.invalidate_recordset()
+        lead2.invalidate_recordset()
+        self.assertEqual(sum([lead1.ai_followup_sent, lead2.ai_followup_sent]), 1)
+
 
 @tagged("post_install", "-at_install")
 class TestAbandonedChatRecovery(TransactionCase):

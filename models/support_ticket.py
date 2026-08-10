@@ -188,17 +188,21 @@ class AICallcenterSupportTicket(models.Model):
         engine = self.env["ai.callcenter.engine"]
         for ticket in tickets:
             try:
-                reminder = (
-                    f"Hi! Just checking in on your support request \"{ticket.name}\" — "
-                    "is this still an issue, or has it been resolved?"
-                )
-                if engine._send_followup_reminder(ticket.ai_conversation_id, reminder):
-                    ticket.ai_followup_sent = True
-            except Exception:
                 # Commit-per-record below means an earlier ticket's real, already-sent
                 # reminder can never be rolled back by a later ticket's failure in the
                 # same batch - log and move on instead of letting one bad record abort
-                # (and re-send to) everyone already processed this run.
+                # (and re-send to) everyone already processed this run. The savepoint
+                # auto-rolls-back just this record's work on any exception (including a
+                # DB-level error, which would otherwise leave the whole transaction
+                # aborted and crash the commit() below).
+                with self.env.cr.savepoint():
+                    reminder = (
+                        f"Hi! Just checking in on your support request \"{ticket.name}\" — "
+                        "is this still an issue, or has it been resolved?"
+                    )
+                    if engine._send_followup_reminder(ticket.ai_conversation_id, reminder):
+                        ticket.ai_followup_sent = True
+            except Exception:
                 _logger.exception(
                     "AI Call Center: failed to send stale-ticket follow-up for ticket %s", ticket.id
                 )

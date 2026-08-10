@@ -190,15 +190,19 @@ class AICallcenterConversation(models.Model):
         recovery_text = "Are you still there? Let me know if you need anything else!"
         for conversation in candidates:
             try:
-                last_message = (
-                    conversation.message_ids.sorted("id")[-1:] if conversation.message_ids else False
-                )
-                if not last_message or last_message.author_type != "ai":
-                    continue
-                if engine._send_followup_reminder(
-                    conversation, recovery_text, action_taken="abandonment_recovery"
-                ):
-                    conversation.abandonment_recovery_sent = True
+                # The savepoint auto-rolls-back just this record's work on any
+                # exception (including a DB-level error, which would otherwise leave
+                # the whole transaction aborted and crash the commit() below).
+                with self.env.cr.savepoint():
+                    last_message = (
+                        conversation.message_ids.sorted("id")[-1:] if conversation.message_ids else False
+                    )
+                    if not last_message or last_message.author_type != "ai":
+                        continue
+                    if engine._send_followup_reminder(
+                        conversation, recovery_text, action_taken="abandonment_recovery"
+                    ):
+                        conversation.abandonment_recovery_sent = True
             except Exception:
                 _logger.exception(
                     "AI Call Center: failed to send abandonment-recovery nudge for "

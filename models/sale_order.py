@@ -39,37 +39,41 @@ class SaleOrder(models.Model):
         )
         for order in orders:
             try:
-                conv = order.ai_conversation_id
-                reminder = (
-                    f"Hi! Just checking in about quotation {order.name} "
-                    f"({order.amount_total} {order.currency_id.name}) - "
-                    "would you like me to confirm the order, or is there "
-                    "anything you'd like to adjust?"
-                )
-                if conv and conv.channel_type == "livechat" and conv.channel_id:
-                    conv.channel_id.sudo().message_post(
-                        body=reminder, message_type="comment", subtype_xmlid="mail.mt_comment"
+                # The savepoint auto-rolls-back just this record's work on any
+                # exception (including a DB-level error, which would otherwise leave
+                # the whole transaction aborted and crash the commit() below).
+                with self.env.cr.savepoint():
+                    conv = order.ai_conversation_id
+                    reminder = (
+                        f"Hi! Just checking in about quotation {order.name} "
+                        f"({order.amount_total} {order.currency_id.name}) - "
+                        "would you like me to confirm the order, or is there "
+                        "anything you'd like to adjust?"
                     )
-                    self.env["ai.callcenter.message"].create(
-                        {
-                            "conversation_id": conv.id,
-                            "author_type": "ai",
-                            "body": reminder,
-                            "action_taken": "followup_reminder",
-                        }
-                    )
-                elif conv and conv.channel_type == "whatsapp" and conv.partner_id:
-                    engine = self.env["ai.callcenter.engine"]
-                    engine._deliver_whatsapp_message(conv, conv.partner_id, reminder)
-                    self.env["ai.callcenter.message"].create(
-                        {
-                            "conversation_id": conv.id,
-                            "author_type": "ai",
-                            "body": reminder,
-                            "action_taken": "followup_reminder",
-                        }
-                    )
-                order.ai_followup_sent = True
+                    if conv and conv.channel_type == "livechat" and conv.channel_id:
+                        conv.channel_id.sudo().message_post(
+                            body=reminder, message_type="comment", subtype_xmlid="mail.mt_comment"
+                        )
+                        self.env["ai.callcenter.message"].create(
+                            {
+                                "conversation_id": conv.id,
+                                "author_type": "ai",
+                                "body": reminder,
+                                "action_taken": "followup_reminder",
+                            }
+                        )
+                    elif conv and conv.channel_type == "whatsapp" and conv.partner_id:
+                        engine = self.env["ai.callcenter.engine"]
+                        engine._deliver_whatsapp_message(conv, conv.partner_id, reminder)
+                        self.env["ai.callcenter.message"].create(
+                            {
+                                "conversation_id": conv.id,
+                                "author_type": "ai",
+                                "body": reminder,
+                                "action_taken": "followup_reminder",
+                            }
+                        )
+                    order.ai_followup_sent = True
             except Exception:
                 _logger.exception(
                     "AI Call Center: failed to send quote follow-up for order %s", order.id

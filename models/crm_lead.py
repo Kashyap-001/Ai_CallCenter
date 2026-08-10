@@ -55,12 +55,18 @@ class CrmLead(models.Model):
         engine = self.env["ai.callcenter.engine"]
         for lead in leads:
             try:
-                reminder = (
-                    f"Hi! Just following up on your interest — is there anything I can help "
-                    f"clarify about {lead.name}, or would you like to move forward?"
-                )
-                if engine._send_followup_reminder(lead.ai_conversation_id, reminder):
-                    lead.ai_followup_sent = True
+                # A DB-level error (not just a Python exception) leaves the cursor's
+                # transaction aborted - every query after it, including the commit()
+                # below, fails with InFailedSqlTransaction until rolled back. The
+                # savepoint auto-rolls-back just this record's work on any exception,
+                # so the except/commit below always run against a clean transaction.
+                with self.env.cr.savepoint():
+                    reminder = (
+                        f"Hi! Just following up on your interest — is there anything I can help "
+                        f"clarify about {lead.name}, or would you like to move forward?"
+                    )
+                    if engine._send_followup_reminder(lead.ai_conversation_id, reminder):
+                        lead.ai_followup_sent = True
             except Exception:
                 _logger.exception(
                     "AI Call Center: failed to send stale-lead follow-up for lead %s", lead.id
