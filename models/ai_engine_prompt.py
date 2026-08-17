@@ -87,6 +87,14 @@ class AICallcenterEngine(models.AbstractModel):
         history = self._build_history(conversation)
         if not history:
             return ""
+        # Real bug, 2026-08-10 audit (M4): keyword/frustration-keyword escalation calls
+        # action_escalate() (which triggers this) before the main pipeline's own daily
+        # budget check is ever reached - this call was the one path that could still
+        # spend LLM calls uncounted against the org-wide daily cap. _partner_rate_limited
+        # is already enforced earlier in the pipeline, but different partners each
+        # hitting an escalation keyword once could still bypass the daily total.
+        if self._daily_budget_exceeded(config):
+            return ""
         summary_prompt = (
             "A support conversation is being handed off to a human agent. Summarize it in "
             "2-3 short sentences: what the customer wants, and anything already tried or "
@@ -186,26 +194,38 @@ class AICallcenterEngine(models.AbstractModel):
 
         create_vals = dict(ai_data.get("create_vals") or {})
 
-        # Trusted, server-computed fallback defaults - kept separate from create_vals
-        # (LLM-supplied, filtered through create_field_names) so they can never be
-        # silently dropped by an admin editing that whitelist (real bug, 2026-08-05 audit:
-        # a "Create Support Ticket"/"Create Sales Lead" config missing "name" in
-        # create_field_names would crash ticket/lead creation outright, or silently lose
-        # priority/category, since these were previously applied via create_vals.setdefault
-        # and therefore filtered like any other LLM-supplied field). _build_create_vals
-        # applies extra_vals via setdefault too, so an LLM-supplied + whitelisted value
-        # still wins over these fallbacks - same precedence as before, just whitelist-proof.
+        # AI-authored content (ticket/lead name/description/priority/category) belongs
+        # in create_vals - the same LLM-influenced path the LLM's own top-level
+        # create_vals object uses - so an admin's create_field_names whitelist actually
+        # governs whether the AI can set these fields. Real bug, 2026-08-10 audit (M5):
+        # these used to be sourced directly from ai_data straight into extra_vals, which
+        # bypasses create_field_names entirely - excluding "priority"/"category" from
+        # the whitelist had no effect, the LLM still fully controlled them regardless.
+        # Only "name" (required=True on both crm.lead and ai.callcenter.support.ticket,
+        # would crash create() if unset) keeps a genuinely server-only, non-LLM-authored
+        # fallback via extra_vals - the original 2026-08-05 H2 concern, now met without
+        # also making the whitelist toothless for the other fields.
         extra_vals = {}
         if action_key == "create_ticket":
-            extra_vals["name"] = ai_data.get("ticket_category") or "Customer Query via AI Agent"
-            extra_vals["description"] = ai_data.get("ticket_summary") or ai_data.get("reply") or ""
+            create_vals.setdefault(
+                "name", ai_data.get("ticket_category") or "Customer Query via AI Agent"
+            )
+            create_vals.setdefault(
+                "description", ai_data.get("ticket_summary") or ai_data.get("reply") or ""
+            )
             priority = str(ai_data.get("ticket_priority") or "1")
             if priority in ("0", "1", "2", "3"):
-                extra_vals["priority"] = priority
-            extra_vals["category"] = ai_data.get("ticket_category") or ""
+                create_vals.setdefault("priority", priority)
+            create_vals.setdefault("category", ai_data.get("ticket_category") or "")
+            extra_vals["name"] = "Customer Query via AI Agent"
         elif action_key == "create_lead":
-            extra_vals["name"] = (ai_data.get("reply") or "Sales interest via AI Agent")[:100]
-            extra_vals["description"] = ai_data.get("full_answer") or ai_data.get("reply") or ""
+            create_vals.setdefault(
+                "name", (ai_data.get("reply") or "Sales interest via AI Agent")[:100]
+            )
+            create_vals.setdefault(
+                "description", ai_data.get("full_answer") or ai_data.get("reply") or ""
+            )
+            extra_vals["name"] = "Sales interest via AI Agent"
 
         if access.model_name == "ai.callcenter.support.ticket":
             team = self.env["ai.callcenter.support.team"].sudo().resolve_team_for_intent(

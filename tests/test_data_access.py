@@ -244,3 +244,24 @@ class TestDataAccess(TransactionCase):
         snippet = access.build_snippet(False, body_text="what's my invoice status")
         self.assertEqual(snippet, "")
         self.assertNotIn(invoice.name, snippet)
+
+    def test_more_than_six_search_fields_does_not_crash(self):
+        """Real crash bug, 2026-08-10 live behavioral check: _build_search_domain's "|"
+        operator count was sized from the FULL search_message_fields list, but only the
+        first 6 are ever actually appended as search terms - an admin configuring more
+        than 6 fields (a realistic config, not a hypothetical) produced a malformed Odoo
+        domain and crashed on any matching message."""
+        if "sale.order" not in self.env:
+            self.skipTest("sale module required")
+        model = self.env["ir.model"].sudo().search([("model", "=", "sale.order")], limit=1)
+        access = self.access_model.create({
+            "name": "Many Fields Test",
+            "model_id": model.id,
+            "access_mode": "read",
+            "partner_field": "partner_id",
+            "field_names": "name,state",
+            "search_message_fields": "name,state,client_order_ref,origin,note,create_date,write_date",
+        })
+        # Must not raise - this is exactly what the malformed domain broke before.
+        snippet = access.build_snippet(self.customer, body_text="checking on my recent order")
+        self.assertIsInstance(snippet, str)

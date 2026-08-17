@@ -196,7 +196,11 @@ class AICallcenterLlmProvider(models.Model):
     @api.model
     def _migrate_legacy_config(self):
         """Create a provider record from legacy Settings (ir.config_parameter) values."""
-        if self.search_count([]):
+        # LOW finding, 2026-08-10 audit: search_count([]) applies the default
+        # active_test=True, so it counts 0 (and this "one-time" migration silently
+        # re-fires) if an admin has archived every provider record - e.g. temporarily
+        # disabling AI by archiving rather than using the master switch.
+        if self.with_context(active_test=False).search_count([]):
             return
         icp = self.env["ir.config_parameter"].sudo()
         provider_type = icp.get_param("pways_ai_callcenter.provider", "anthropic")

@@ -531,8 +531,16 @@ class AICallcenterKnowledgeChunk(models.Model):
             elif question_norm in query_norm:
                 score += 45
 
-        query_words = set(query_norm.split()) if query_norm else set()
-        question_words = set(question_norm.split()) if question_norm else set()
+        # Real bug, 2026-08-10 live behavioral check: raw .split() word sets include
+        # generic sentence-structure words ("do", "you", "offer") that overlap with
+        # ANY similarly-phrased FAQ question regardless of topic - "Do you offer any
+        # kind of loyalty program?" scored 21 points of overlap against "Do you offer
+        # free shipping?" purely from "do"/"you"/"offer", while the actual topic words
+        # (loyalty/rewards/program/repeat/customers) matched nothing. Reuse the same
+        # stopword-filtered token list already used elsewhere in this method, so the
+        # overlap bonus only credits genuinely meaningful shared words.
+        query_words = set(tokens)
+        question_words = set(self._tokenize_query(chunk.question_text))
         if query_words and question_words:
             overlap = len(query_words & question_words)
             score += overlap * 7
@@ -561,8 +569,17 @@ class AICallcenterKnowledgeChunk(models.Model):
         domain = self._qa_base_domain(company_id=company_id, team_id=team_id)
 
         if tokens:
-            or_domain = ["|"] * (len(tokens) * 2 - 1)
-            for token in tokens[:12]:
+            # Real crash bug, 2026-08-10 live behavioral check: the "|" operator count
+            # was computed from the FULL token list, but only the first 12 tokens are
+            # ever actually appended as search terms below - any message with more
+            # than 12 distinct meaningful words (not unusual for a real, wordy
+            # customer message, not just an adversarial one) produced a malformed
+            # Odoo domain (too many "|" operators for the actual leaf conditions) and
+            # crashed find_qa_match/process_incoming_message outright. Cap first, then
+            # size the "|" prefix from the SAME capped list.
+            capped_tokens = tokens[:12]
+            or_domain = ["|"] * (len(capped_tokens) * 2 - 1)
+            for token in capped_tokens:
                 or_domain.extend([
                     ("question_text", "ilike", token),
                     ("content", "ilike", token),
@@ -594,7 +611,14 @@ class AICallcenterKnowledgeChunk(models.Model):
             return self.browse()
         if best_score >= 25 and (best_score - second_score) >= 4:
             return best_chunk
-        if (best_score - second_score) >= 6:
+        # Real bug, 2026-08-10 live behavioral check: this branch had no absolute floor
+        # at all - when there's only ONE candidate (the common case for a niche/unusual
+        # question), second_score defaults to 0, so ANY positive score - even a weak,
+        # coincidental one - creates an artificially "wide" gap and wins. Confirmed
+        # live: a completely unrelated FAQ ("Do you offer free shipping?") matched a
+        # loyalty-program question this way. Require a real absolute score too, not
+        # just a gap over an empty field.
+        if best_score >= 20 and (best_score - second_score) >= 6:
             return best_chunk
         return self.browse()
 
@@ -659,8 +683,12 @@ class AICallcenterKnowledgeChunk(models.Model):
             ])
             candidates = self.search(domain, limit=40)
         else:
-            or_domain = ["|"] * (len(tokens) * 2 - 1)
-            for token in tokens[:12]:
+            # Real crash bug, 2026-08-10 live behavioral check: same malformed-domain
+            # bug as _rank_qa_candidates above (see its comment) - cap first, then
+            # size the "|" prefix from the same capped list.
+            capped_tokens = tokens[:12]
+            or_domain = ["|"] * (len(capped_tokens) * 2 - 1)
+            for token in capped_tokens:
                 or_domain.extend([
                     ("content", "ilike", token),
                     ("question_text", "ilike", token),
@@ -689,6 +717,27 @@ class AICallcenterKnowledgeChunk(models.Model):
             score += sum(2 for token in tokens if token in name_lower)
             if chunk.chunk_type != "qa":
                 score += sum(3 * self._count_token_occurrences(question_lower, token) for token in tokens)
+                # Real bug, 2026-08-10 live behavioral check: "My order arrived damaged
+                # and I'm really unhappy about it" was matched (and directly answered,
+                # skipping the LLM entirely) by a short, unrelated "check your order
+                # status / change shipping address" chunk whose content AND name both
+                # just happened to repeat/contain the single word "order" - while the
+                # genuinely relevant Returns & Refunds / Warranty chunks scored 0
+                # because they use different vocabulary ("defective", "refund") for the
+                # same topic. A chunk touching only ONE distinct query concept - across
+                # content, name, and question_text combined - can no longer out-score
+                # chunks that touch none, once the query has more than one real token.
+                # Applied after every bonus above (not just raw content occurrences) so
+                # a name/question match can't smuggle a single-concept chunk back above
+                # zero. Narrow single/two-token queries are unaffected.
+                distinct_matches = sum(
+                    1 for token in tokens
+                    if self._count_token_occurrences(content_lower, token) > 0
+                    or token in name_lower
+                    or self._count_token_occurrences(question_lower, token) > 0
+                )
+                if len(tokens) > 1 and distinct_matches < 2:
+                    score = 0
             if score > best_score:
                 best_score = score
                 best_chunk = chunk
@@ -777,8 +826,12 @@ class AICallcenterKnowledgeChunk(models.Model):
                 ]
                 candidates = self.search(kw_domain, limit=limit * 5)
             else:
-                or_domain = ["|"] * (len(tokens) * 2 - 1)
-                for token in tokens[:12]:
+                # Real crash bug, 2026-08-10 live behavioral check: same
+                # malformed-domain bug as _rank_qa_candidates (see its comment) - cap
+                # first, then size the "|" prefix from the same capped list.
+                capped_tokens = tokens[:12]
+                or_domain = ["|"] * (len(capped_tokens) * 2 - 1)
+                for token in capped_tokens:
                     or_domain.extend([
                         ("content", "ilike", token),
                         ("question_text", "ilike", token),

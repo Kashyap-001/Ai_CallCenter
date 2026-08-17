@@ -306,8 +306,15 @@ class AICallcenterEngine(models.AbstractModel):
             sale_order = self._create_quote(conversation, partner, config, ai_data.get("quote_lines"))
             if sale_order:
                 action_taken = f"quote:{sale_order.name}"
+                # Real bug, 2026-08-10 live behavioral check: this unconditionally
+                # appended the internal quotation number to the customer-facing reply,
+                # regardless of what the LLM itself said - a deterministic, code-level
+                # instance of the exact leak the system prompt's "never mention the
+                # internal record" rule (engine_constants.py) is meant to prevent, not
+                # something the LLM chose to say. Generic acknowledgment instead.
                 reply = self._format_chat_reply(
-                    f"{reply} I've prepared quotation {sale_order.name} for you.",
+                    f"{reply} I've put together a quote for you — let me know if you'd "
+                    "like to proceed.",
                     config,
                 )
                 self._create_lead_for_quote(conversation, partner, config, ai_data)
@@ -317,8 +324,10 @@ class AICallcenterEngine(models.AbstractModel):
             ) or self._create_ticket(conversation, partner, config, ai_data)
             if ticket:
                 action_taken = f"ticket:{ticket.id}"
+                # Same fix as the quote branch above - was leaking the internal ticket id.
                 reply = self._format_chat_reply(
-                    f"{reply} I've logged support ticket #{ticket.id} for you.",
+                    f"{reply} I've logged this with our support team so they can help "
+                    "further.",
                     config,
                 )
         elif action in ("create_quote", "create_ticket"):
@@ -338,8 +347,15 @@ class AICallcenterEngine(models.AbstractModel):
             record = self._create_via_data_access(action, conversation, partner, config, ai_data)
             if record:
                 action_taken = f"create:{record._name}:{record.id}"
+                # Real bug, 2026-08-10 live behavioral check: this was the actual root
+                # cause of a live-observed leak ("I've created AI Check Customer -
+                # keyboard catalog inquiry for you.") - record.display_name is an
+                # internal field value (e.g. a crm.lead's own name), unconditionally
+                # appended regardless of what the LLM's own reply said. Generic
+                # acknowledgment instead, matching the system prompt's own documented
+                # "never mention the internal record" rule.
                 reply = self._format_chat_reply(
-                    f"{reply} I've created {record.display_name} for you.",
+                    f"{reply} I've noted this down for our team.",
                     config,
                 )
         elif action == "escalate":

@@ -29,51 +29,40 @@ class SaleOrder(models.Model):
         original conversation channel for AI-generated quotations that are
         still in draft/sent state after `days_threshold` days."""
         cutoff = fields.Datetime.now() - timedelta(days=days_threshold)
+        # Real bug, 2026-08-10 audit (M7, bounded part): no company_id filter at all -
+        # see the identical fix + ponytail note in crm_lead.py's stale-lead cron.
         orders = self.search(
             [
                 ("ai_generated", "=", True),
                 ("ai_followup_sent", "=", False),
                 ("state", "in", ("draft", "sent")),
                 ("create_date", "<=", cutoff),
+                "|", ("company_id", "=", False), ("company_id", "=", self.env.company.id),
             ]
         )
+        engine = self.env["ai.callcenter.engine"]
         for order in orders:
             try:
                 # The savepoint auto-rolls-back just this record's work on any
                 # exception (including a DB-level error, which would otherwise leave
                 # the whole transaction aborted and crash the commit() below).
                 with self.env.cr.savepoint():
-                    conv = order.ai_conversation_id
                     reminder = (
                         f"Hi! Just checking in about quotation {order.name} "
                         f"({order.amount_total} {order.currency_id.name}) - "
                         "would you like me to confirm the order, or is there "
                         "anything you'd like to adjust?"
                     )
-                    if conv and conv.channel_type == "livechat" and conv.channel_id:
-                        conv.channel_id.sudo().message_post(
-                            body=reminder, message_type="comment", subtype_xmlid="mail.mt_comment"
-                        )
-                        self.env["ai.callcenter.message"].create(
-                            {
-                                "conversation_id": conv.id,
-                                "author_type": "ai",
-                                "body": reminder,
-                                "action_taken": "followup_reminder",
-                            }
-                        )
-                    elif conv and conv.channel_type == "whatsapp" and conv.partner_id:
-                        engine = self.env["ai.callcenter.engine"]
-                        engine._deliver_whatsapp_message(conv, conv.partner_id, reminder)
-                        self.env["ai.callcenter.message"].create(
-                            {
-                                "conversation_id": conv.id,
-                                "author_type": "ai",
-                                "body": reminder,
-                                "action_taken": "followup_reminder",
-                            }
-                        )
-                    order.ai_followup_sent = True
+                    # Real bug, 2026-08-10 audit (H3): this method used to duplicate
+                    # the livechat/whatsapp branching inline, calling
+                    # _deliver_whatsapp_message directly with no 24h-window check -
+                    # unlike the shared _send_followup_reminder helper the other 3
+                    # follow-up crons already use, which now handles that correctly.
+                    # Consolidated onto the shared helper instead of duplicating the
+                    # fix a second time; also correctly leaves ai_followup_sent False
+                    # (retried next run) when delivery genuinely fails.
+                    if engine._send_followup_reminder(order.ai_conversation_id, reminder):
+                        order.ai_followup_sent = True
             except Exception:
                 _logger.exception(
                     "AI Call Center: failed to send quote follow-up for order %s", order.id

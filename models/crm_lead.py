@@ -45,12 +45,22 @@ class CrmLead(models.Model):
         """8.2 — extends the sale.order quote-reminder pattern to AI-generated leads
         that have gone quiet (still in an open, non-won, non-lost stage)."""
         cutoff = fields.Datetime.now() - timedelta(days=days_threshold)
+        # Real bug, 2026-08-10 audit (M7, bounded part): this search had no company_id
+        # filter at all - in a multi-company install, a single daily run would pick up
+        # and message EVERY company's stale leads under whichever company this cron
+        # happens to run as. Scoped to the cron's own running company for now.
+        # ponytail: doesn't loop over every company (full multi-company cron execution
+        # + ir.rule row-level isolation is the larger, separately-scoped M7 item) - a
+        # second company's stale leads simply won't be picked up by this cron at all
+        # until that larger fix lands, which is strictly safer than the current
+        # cross-company leak.
         leads = self.search([
             ("ai_generated", "=", True),
             ("ai_followup_sent", "=", False),
             ("active", "=", True),
             ("stage_id.is_won", "=", False),
             ("create_date", "<=", cutoff),
+            "|", ("company_id", "=", False), ("company_id", "=", self.env.company.id),
         ])
         engine = self.env["ai.callcenter.engine"]
         for lead in leads:

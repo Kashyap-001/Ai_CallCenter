@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from datetime import timedelta
+from unittest.mock import patch
 
 from odoo import fields
 from odoo.tests import TransactionCase, tagged
@@ -112,6 +113,50 @@ class TestAutoCloseStaleTickets(TransactionCase):
         ticket.invalidate_recordset()
         self.assertEqual(ticket.stage_id, self.stage_closed)
 
+    def test_db_error_mid_batch_recovers_and_processes_remaining_tickets(self):
+        """Real bug, 2026-08-10 audit (M6): this cron had none of the
+        savepoint/per-record commit protection its 5 sibling crons already had - a
+        DB-level error partway through one ticket's closure used to leave the whole
+        transaction aborted, silently failing every later ticket in the same batch."""
+        self.env["ir.config_parameter"].sudo().set_param(
+            "pways_ai_callcenter.ticket_auto_close_days", "7"
+        )
+        ticket1 = self.env["ai.callcenter.support.ticket"].sudo().create({
+            "name": "Ticket one", "team_id": self.team.id, "stage_id": self.stage_open.id,
+        })
+        ticket2 = self.env["ai.callcenter.support.ticket"].sudo().create({
+            "name": "Ticket two", "team_id": self.team.id, "stage_id": self.stage_open.id,
+        })
+        self._backdate(ticket1, 10)
+        self._backdate(ticket2, 10)
+
+        StageModel = type(self.env["ai.callcenter.support.stage"])
+        real_search = StageModel.search
+        call_count = {"n": 0}
+
+        def fake_search(model_self, *args, **kwargs):
+            call_count["n"] += 1
+            if call_count["n"] == 1:
+                with self.assertRaises(Exception):
+                    self.env.cr.execute(
+                        "SELECT this_column_does_not_exist FROM ai_callcenter_support_ticket"
+                    )
+                raise Exception("simulated mid-batch DB failure")
+            return real_search(model_self, *args, **kwargs)
+
+        with patch.object(StageModel, "search", fake_search):
+            self.env["ai.callcenter.support.ticket"]._cron_auto_close_stale_tickets()
+
+        self.env.cr.flush()  # would raise InFailedSqlTransaction without the savepoint fix
+        ticket1.invalidate_recordset()
+        ticket2.invalidate_recordset()
+        # _order (priority desc, create_date desc, id desc) means processing order
+        # between the two isn't guaranteed - exactly one hits the injected failure and
+        # stays open, the other gets closed normally, regardless of which is which.
+        self.assertEqual(
+            sum([ticket1.stage_id == self.stage_closed, ticket2.stage_id == self.stage_closed]), 1
+        )
+
 
 @tagged("post_install", "-at_install")
 class TestIntentCrmStageMapping(TransactionCase):
@@ -153,12 +198,15 @@ class TestIntentCrmStageMapping(TransactionCase):
 
 @tagged("post_install", "-at_install")
 class TestTicketLeadDefaultsSurviveNarrowWhitelist(TransactionCase):
-    """Regression test, 2026-08-05 audit (H2): ticket/lead creation defaults
-    (name/description/priority/category) must survive even if an admin edits
-    create_field_names down to a narrow whitelist - they're server-computed fallbacks,
-    not LLM-supplied data, and must not go through extra_vals's sibling create_vals
-    whitelist. Before the fix these were applied via create_vals.setdefault(...), so a
-    whitelist missing "name" would crash ticket/lead creation outright."""
+    """2026-08-05 audit (H2) + 2026-08-10 audit (M5, follow-up correction). H2: "name"
+    must never crash ticket/lead creation even if an admin's create_field_names
+    whitelist excludes it (required=True on both models) - it gets a genuinely
+    server-only, non-LLM-authored fallback via extra_vals regardless of the whitelist.
+    M5 corrected an over-broad version of the H2 fix: description/priority/category are
+    AI-authored content, not server-computed defaults, and must actually be governed by
+    the whitelist like any other LLM-influenced field - the original H2 fix routed all
+    four through extra_vals, which bypasses create_field_names entirely and made the
+    whitelist silently ineffective for priority/category/description specifically."""
 
     def _narrow_whitelist(self, action_key, fields_csv):
         access = self.env["ai.callcenter.data.access"].sudo().search(
@@ -168,7 +216,7 @@ class TestTicketLeadDefaultsSurviveNarrowWhitelist(TransactionCase):
         access.create_field_names = fields_csv
         return access
 
-    def test_ticket_gets_engine_defaults_even_with_name_dropped_from_whitelist(self):
+    def test_ticket_name_never_crashes_even_when_excluded_from_whitelist(self):
         self._narrow_whitelist("create_ticket", "description")
         partner = self.env["res.partner"].create({"name": "Narrow Whitelist Ticket Customer"})
         conversation = self.env["ai.callcenter.conversation"].sudo().create({
@@ -181,11 +229,47 @@ class TestTicketLeadDefaultsSurviveNarrowWhitelist(TransactionCase):
              "ticket_summary": "Customer billing question"},
         )
         self.assertTrue(ticket)
-        self.assertEqual(ticket.name, "Billing")
+        # "name" is required=True and not in the whitelist - falls back to a
+        # genuinely server-only default, never the LLM-derived "Billing" value.
+        self.assertEqual(ticket.name, "Customer Query via AI Agent")
+        self.assertIn("Customer billing question", str(ticket.description))
+
+    def test_ticket_priority_and_category_are_blocked_by_a_narrow_whitelist(self):
+        """Real bug, 2026-08-10 audit (M5): priority/category previously always won via
+        extra_vals regardless of create_field_names - excluding them had no effect.
+        Now correctly filtered like any other AI-authored field."""
+        self._narrow_whitelist("create_ticket", "description")
+        partner = self.env["res.partner"].create({"name": "Priority Whitelist Ticket Customer"})
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": partner.id, "channel_type": "livechat",
+        })
+        engine = self.env["ai.callcenter.engine"].sudo()
+        ticket = engine._create_via_data_access(
+            "create_ticket", conversation, partner, {},
+            {"create_vals": {}, "ticket_category": "Billing", "ticket_priority": "2",
+             "ticket_summary": "Customer billing question"},
+        )
+        # Neither in the whitelist - fall back to the model's own defaults, not the
+        # LLM's values.
+        self.assertEqual(ticket.priority, "1")
+        self.assertFalse(ticket.category)
+
+    def test_ticket_priority_and_category_apply_when_whitelisted(self):
+        self._narrow_whitelist("create_ticket", "description,priority,category")
+        partner = self.env["res.partner"].create({"name": "Full Whitelist Ticket Customer"})
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": partner.id, "channel_type": "livechat",
+        })
+        engine = self.env["ai.callcenter.engine"].sudo()
+        ticket = engine._create_via_data_access(
+            "create_ticket", conversation, partner, {},
+            {"create_vals": {}, "ticket_category": "Billing", "ticket_priority": "2",
+             "ticket_summary": "Customer billing question"},
+        )
         self.assertEqual(ticket.priority, "2")
         self.assertEqual(ticket.category, "Billing")
 
-    def test_lead_gets_engine_defaults_even_with_name_dropped_from_whitelist(self):
+    def test_lead_name_never_crashes_even_when_excluded_from_whitelist(self):
         self._narrow_whitelist("create_lead", "description")
         partner = self.env["res.partner"].create({"name": "Narrow Whitelist Lead Customer"})
         conversation = self.env["ai.callcenter.conversation"].sudo().create({
@@ -197,7 +281,25 @@ class TestTicketLeadDefaultsSurviveNarrowWhitelist(TransactionCase):
             {"create_vals": {}, "reply": "Interested in the enterprise plan"},
         )
         self.assertTrue(lead)
-        self.assertEqual(lead.name, "Interested in the enterprise plan")
+        # "name" is not in the whitelist - falls back to a genuinely server-only
+        # default, never the LLM-derived "Interested in the enterprise plan" value.
+        self.assertEqual(lead.name, "Sales interest via AI Agent")
+
+    def test_engine_computed_name_wins_over_default_when_name_is_whitelisted(self):
+        """When "name" IS whitelisted, the AI-authored value (routed through create_vals
+        like any other LLM-influenced field) still applies, matching the intent that a
+        whitelisted field really is under the AI's control."""
+        self._narrow_whitelist("create_ticket", "name,description")
+        partner = self.env["res.partner"].create({"name": "Name Whitelisted Ticket Customer"})
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": partner.id, "channel_type": "livechat",
+        })
+        engine = self.env["ai.callcenter.engine"].sudo()
+        ticket = engine._create_via_data_access(
+            "create_ticket", conversation, partner, {},
+            {"create_vals": {}, "ticket_category": "Billing", "ticket_summary": "..."},
+        )
+        self.assertEqual(ticket.name, "Billing")
 
     def test_llm_supplied_whitelisted_name_still_wins_over_the_default(self):
         """Precedence unchanged by the fix: if the LLM supplies a whitelisted "name",

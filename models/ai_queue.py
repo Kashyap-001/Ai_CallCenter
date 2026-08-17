@@ -143,14 +143,23 @@ class AICallcenterQueue(models.Model):
             )
             # Already flipped to 'processing' and committed by _claim_pending_jobs.
             try:
-                engine.process_incoming_message(
-                    job.partner_id, job.channel_id, job.channel_type, job.body, queue=job
-                )
-                job.write({
-                    "state": "done",
-                    "processed_date": fields.Datetime.now(),
-                    "error_message": False,
-                })
+                # A DB-level error (not just a Python exception) inside
+                # process_incoming_message leaves the cursor's transaction aborted -
+                # every query after it, including this except block's own job.write()/
+                # _fail_queue_job_with_handoff() calls and the finally's cr.commit(),
+                # would then fail too with InFailedSqlTransaction, uncaught (no outer
+                # try around the whole loop), killing every remaining job in this batch.
+                # Same bug class fixed 2026-08-10 in the 4 follow-up crons - this is the
+                # main queue processor, so it needs the identical savepoint guard.
+                with self.env.cr.savepoint():
+                    engine.process_incoming_message(
+                        job.partner_id, job.channel_id, job.channel_type, job.body, queue=job
+                    )
+                    job.write({
+                        "state": "done",
+                        "processed_date": fields.Datetime.now(),
+                        "error_message": False,
+                    })
             except Exception as exc:  # noqa: BLE001
                 _logger.exception("AI Call Center: failed to process queue job %s", job.id)
                 retries = job.retry_count + 1

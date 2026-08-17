@@ -162,8 +162,16 @@ class AICallcenterDataAccess(models.Model):
         tokens = re.findall(r"\w{3,}", (body_text or "").lower())
         search_fields = self._split_csv(self.search_message_fields)
         if tokens and search_fields:
-            or_domain = ["|"] * (len(search_fields) - 1) if len(search_fields) > 1 else []
-            for field_name in search_fields[:6]:
+            # Real crash bug, 2026-08-10 live behavioral check: same shape as the one
+            # found and fixed in knowledge_chunk.py - the "|" operator count was sized
+            # from the FULL search_fields list, but only the first 6 are ever actually
+            # appended below. An admin configuring more than 6 search_message_fields on
+            # this data-access config (a realistic config, not just a hypothetical)
+            # would produce a malformed Odoo domain and crash on any matching message.
+            # Cap first, then size the "|" prefix from the same capped list.
+            capped_fields = search_fields[:6]
+            or_domain = ["|"] * (len(capped_fields) - 1) if len(capped_fields) > 1 else []
+            for field_name in capped_fields:
                 or_domain.append((field_name, "ilike", tokens[0]))
             domain = domain + or_domain
         return domain

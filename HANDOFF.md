@@ -1,7 +1,258 @@
 # HANDOFF — pways_ai_callcenter
 
-**Updated:** 2026-08-10 (newest) — real bug fixed and **VERIFIED** (`0 failed, 0 error(s) of 333 tests`),
-brain-synced. **Not yet applied to Kashyap's live server or committed** — asking before either.
+**Updated:** 2026-08-17 (new session start) — devclaude session started. AGENTS.md, odoo-tutor skill,
+and vault memory (MEMORY.md index + `session_pways_ai_callcenter.md` + related project memory files)
+confirmed loaded. `/loop 30m` running to keep this file current and brain-sync any fixes. **Working
+tree unchanged since 2026-08-10** — large uncommitted batch still sitting there from the 4th-round
+crash-fix session (`ai_engine.py`, `ai_engine_failure.py`, `ai_engine_handlers.py`, `ai_engine_llm.py`,
+`ai_engine_prompt.py`, `ai_engine_whatsapp.py`, `ai_queue.py`, `crm_lead.py`, `data_access.py`,
+`discuss_channel.py`, `engine_constants.py`, `knowledge_chunk.py`, `llm_provider.py`, `sale_order.py`,
+`support_stage.py`, `support_ticket.py`, `whatsapp_template.py`, quick-reply JS, several test files,
+plus untracked `doc/audit_2026-08-10.md` and `tests/test_internal_record_leak.py`) — **still nothing
+applied to Kashyap's live server and nothing committed**, per the standing rule of asking first. `main`
+still at `a8e27e9` (cron transaction-abort fix, last real commit). Waiting on a task — no work started
+this cycle.
+
+---
+
+**Updated:** 2026-08-10 (older) — Kashyap said "check other problems" again — ran a 4th, security/
+edge-case-focused round (prompt injection attempt, post-escalation follow-up, empty message, long
+rambling message) against a 5th clone. **Found the most severe bug this session: a genuine crash, not
+an adversarial-only edge case** — the prompt-injection test message (long and word-rich) crashed
+`process_incoming_message` outright with `ValueError: Domain() malformed domain [...]`. Traced to 4
+places (3 in `knowledge_chunk.py`, 1 in `data_access.py`) building a hand-rolled Odoo OR-domain where
+the `"|"` operator count was sized from the FULL token/field list but only a capped subset (`[:12]`
+tokens / `[:6]` fields) ever got appended as actual terms — **any real customer message with more than
+12 distinct meaningful words crashes this today**, not just adversarial input, and the `data_access.py`
+instance is independently reachable by any admin configuring more than 6 search fields on a config.
+**Fixed all 4** (cap first, then derive both the operator count and the terms from the same capped
+list), **verified**: `0 failed, 0 error(s) of 368 tests` (was 364, +4 new), plus a live re-run of the
+exact crashing scenario confirming zero `Domain() malformed domain` errors afterward (the 2 messages
+that still got no reply were confirmed via the raw log to be the known free-tier flakiness, not the
+crash). **Brain-synced** — also logged as a new general Odoo-Mistakes.md entry (a genuinely reusable
+"hand-built prefix-domain" gotcha). Other 3 round-4 scenarios all came back clean (post-escalation
+follow-up correctly resumes AI help when no human has joined; empty message gets a graceful reply).
+
+**Running total this session: 17 real bugs found and fixed, all verified, all brain-synced.** Nothing
+applied to Kashyap's live server or committed yet — still waiting on him for both.
+
+---
+
+**Updated:** 2026-08-10 (earlier) — Kashyap asked to confirm no one can change another customer's order
+details/delivery address. **Investigated first, confirmed via direct code search rather than assumed**:
+`ai.callcenter.data.access.access_mode` only supports `"read"` and `"read_create"` — there is genuinely
+**no write/update capability anywhere in this module** for any existing record (order, ticket, invoice) —
+so an address-change vulnerability isn't currently possible at all, nothing to fix there. Also
+re-confirmed the READ path is properly scoped: `_build_search_domain` filters strictly by the requesting
+partner's own `partner_id` (the 2026-07-16 anonymous-guest-leak fix, still intact).
+
+That investigation directly informed the fix for the pending finding from the 3rd behavioral round
+below (the "order status" KB mismatch): implemented the safer direction — route
+personal/possessive-phrased questions ("my order", "my ticket", etc.) around the knowledge-direct
+shortcut so they reach the LLM + the already partner-scoped data-access lookup, instead of editing KB
+content. New `_PERSONAL_DATA_PATTERN` guard added to `_handle_knowledge_direct_answer`
+(`models/ai_engine_handlers.py`).
+
+**Fixed, VERIFIED, and brain-synced**: full regression suite `0 failed, 0 error(s) of 364 tests` (was
+361, +3 new). **Real live re-run of the exact original scenario** (real confirmed order, real active
+LLM): the reply now correctly reports the customer's actual order — *"Your latest order is #297 for
+$103.49, and it's confirmed and in processing!..."* — instead of the old generic meta-text, confirming
+both the fix and (indirectly) that the AI is pulling the correct customer's own data, not anyone else's.
+
+**Running total this session: 16 real bugs found and fixed** (12 from the code audit + 4 from live-LLM
+behavioral testing across 3 rounds), all verified, all brain-synced. **Nothing applied to Kashyap's live
+server or committed yet** — none of today's post-audit fixes involve a schema change, so a plain restart
+picks up everything currently in the working tree; still waiting on his go-ahead for both.
+
+---
+
+**Updated:** 2026-08-10 (earlier) — Kashyap said "check other possible problems" again — ran a 3rd
+behavioral round (4 more untested scenarios: real order-status lookup via data-access, a hardcoded
+escalation keyword, sustained-negative-sentiment escalation, mid-conversation topic switch) against a
+4th clone (`pways_ai_callcenter_test_aicheck4`, dropped after use). **3/4 clean** (keyword escalation
+correct, sustained-sentiment 2-strike escalation correct, topic switch correct). **1 finding, NOT a fix
+yet — reported to Kashyap, waiting on his direction, nothing brain-synced**: a customer with a real,
+confirmed order asked for their order status and got a knowledge-base entry back verbatim whose wording
+reads like an internal note to the AI ("which the AI can already look up directly") rather than real
+customer-facing content — the knowledge-direct shortcut skipped the LLM (and its real, working
+order-lookup capability) entirely. Different in character from the two already-fixed knowledge-hijack
+bugs: the keyword match here is topically correct, not a false positive — this is a content-authoring /
+routing-design question, not a clean scoring bug, so it wasn't fixed unilaterally. Two directions
+possible: reword that KB entry, or route account-specific-sounding questions around the knowledge-direct
+shortcut. Asked Kashyap which he wants.
+
+**Running total this session: 15 real bugs fixed and verified (12 from the code audit + 3 from live-LLM
+behavioral testing across 3 rounds), plus this 1 new open finding awaiting a product decision.** Nothing
+in this update needs brain-sync (no new fix, just a reported-and-pending finding).
+
+---
+
+**Updated:** 2026-08-10 (earlier) — "test again" round confirmed both earlier fixes hold up on a fresh
+independent run (2/6 calls hit known free-tier flakiness, no new regressions). Kashyap then said "also
+check for any other problems" — ran a 2nd, broader round (4 new scenarios not covered before:
+quick-answer bypass, WhatsApp channel delivery, multi-turn conversation, an ambiguous/borderline
+question) against a 3rd clone. 3/4 clean; the ambiguous one ("do you offer a loyalty/rewards program?",
+a topic with ZERO real content in the KB) surfaced a **real, distinct bug** — matched a completely
+unrelated "Do you offer free shipping?" Q&A chunk at confidence 1.0 instead of correctly deferring to
+the LLM.
+
+**Root-caused precisely** (not guessed) via direct `_rank_qa_candidates`/`_pick_confident_qa_match`
+shell inspection: this is a DIFFERENT scoring function than the one fixed earlier today (`_score_qa_chunk`
++ `_pick_confident_qa_match`, used for `chunk_type="qa"` chunks — the more common real-world knowledge
+format — vs. the plain-text scoring branch fixed earlier). Two compounding causes: (1) the word-overlap
+bonus used raw, un-stopword-filtered word sets, so generic phrasing ("do", "you", "offer" — present in
+almost any FAQ-style question) contributed real points regardless of topic; (2) `_pick_confident_qa_match`'s
+gap-based fallback branch had no absolute score floor at all — when there's only one candidate (common
+for a niche question), `second_score` defaults to 0, so literally any positive score "wins" by comparison.
+**Fixed both**: word-overlap now reuses the already-stopword-filtered token list; the gap-only fallback
+now also requires `best_score >= 20`. **Verified precisely**: the loyalty query now correctly scores 15
+and is rejected; a genuine "Do you offer free shipping?" query still scores 185 and correctly matches —
+confirmed via direct function calls, not just end-to-end.
+
+**Full regression suite done and VERIFIED**: `0 failed, 0 error(s) of 361 tests` (was 358, +3 new tests
+in `TestQAMatchGenericPhraseOverlap`). One real test-fixture bug caught along the way (not the fix
+itself) — first draft's test document used `content_type="text"`, but `_qa_base_domain` requires
+`content_type in ("qa","mcq")`, so both "still matches" tests failed with an empty result until fixed to
+`content_type="qa"`. **Brain-synced** to the ledger (new top entry) — this is the 3rd real bug this
+session found via live-LLM behavioral testing specifically (distinct from, and not caught by, the
+earlier static code audit): the internal-record leak, the plain-text knowledge hijack, and now this
+Q&A-chunk scoring hijack — same root-cause *class* (weak/coincidental keyword overlap crossing a
+direct-answer confidence threshold) but 3 genuinely different code paths, confirming this is a pattern
+worth periodically re-checking across the module's other scoring functions too, not just fully closed
+out. Clone (`pways_ai_callcenter_test_aicheck3`) dropped, disk back to ~8.3GB free.
+
+**Session total so far**: 3 code-audit findings' worth of static-analysis fixes (12 items) + 3 more real
+bugs found via live-LLM behavioral testing (2 fixed together, this 3rd one fixed separately) = **15 real
+fixes this session**, all verified, all brain-synced. **Still not applied to Kashyap's live server or
+committed** — none of today's fixes after the first 12-item batch involve a schema change, so a plain
+restart (no `-u` needed) would pick up everything currently sitting in the working tree; asking before
+either regardless.
+
+---
+
+**Updated:** 2026-08-10 (earlier) — Kashyap said "fix both" on the 2 findings from the live behavioral
+check. **Both fixed and VERIFIED** (`0 failed, 0 error(s) of 358 tests`, was 352 — +6 new tests, PLUS a
+real live re-run of the exact original failing scenario confirming both fixes together), **brain-synced**.
+**Not yet applied to Kashyap's live server or committed** — pure Python this time, no schema change, so
+just needs a plain restart; asking before either regardless.
+
+1. **`models/ai_engine.py` — the engine itself, not the LLM, deterministically leaked internal record
+   IDs into every reply.** 3 unconditional string-appends (`"I've prepared quotation {name} for you."`,
+   `"I've logged support ticket #{id} for you."`, `"I've created {record.display_name} for you."`)
+   directly contradicted the system prompt's own "never mention the internal record" rule — this was
+   code doing it, not the free model ignoring instructions. Replaced with generic, non-identifying
+   acknowledgments.
+2. **`models/knowledge_chunk.py` — a real complaint got hijacked to a wrong knowledge answer and never
+   created a ticket.** "My order arrived damaged and I'm really unhappy about it" matched an unrelated
+   "check order status" chunk that just happened to repeat "order" 3 times, skipping the LLM entirely
+   (and skipping ticket creation with it) instead of matching the real Returns/Warranty content that
+   exists in the KB. `find_best_match` now requires 2+ distinct query tokens to match, not just one
+   repeated word — caught and fixed a real bug in my own first-draft fix along the way (the gate was
+   applied before the name-match bonus, which could silently re-add the score it had just zeroed out;
+   moved to after all bonuses).
+
+Real live re-verification (not just unit tests): re-ran the exact original damaged-order message
+against a real active LLM — now gets a correct, on-topic reply AND creates a real ticket, with zero
+internal ID in the customer-facing text.
+
+**Process note**: this was a genuinely different verification method from the earlier code audit — a
+live-LLM behavioral check (6 real messages through the real pipeline on an isolated clone) rather than
+static code reading, and it caught 2 things the code audit didn't, since both are live-*behavior* bugs
+rather than code-*path* bugs. Worth repeating this kind of check periodically, not just code audits.
+
+---
+
+**Updated:** 2026-08-10 (earlier) — the 12-fix batch is now **LIVE on Kashyap's dev server** (he restarted
+with `-u pways_ai_callcenter`, confirmed healthy: `HTTP 200`, module `installed`,
+`support_stage.active` column present on the live schema). Still **not committed** — waiting on his
+go-ahead.
+
+**Then ran a real live-LLM behavioral check** at Kashyap's request ("check everything about ai... how it
+replies... if it does task in background as intended") — 6 representative customer messages run through
+the REAL `process_incoming_message` pipeline (not the Test Wizard, which deliberately skips action
+execution — confirmed by reading `wizards/ai_test_wizard.py` first) against an isolated clone
+(`pways_ai_callcenter_test_aicheck`, real active provider credentials carried over, dropped after —
+never touched the live server/DB). 4/6 clean (grounded policy answer, correct escalation on frustration,
+correct out-of-scope decline, correct lead creation with real catalog products), 1/6 a known/accepted
+free-tier flakiness (opencode/deepseek-v4-flash-free timed out after 4 retries — matches the
+already-documented ~30% empty-response ceiling on this provider, not a new bug).
+
+**2 real, NEW findings surfaced, NOT yet fixed — waiting on Kashyap's go-ahead**:
+1. **Internal record name leaked to the customer again** — "I've created AI Check Customer - keyboard
+   catalog inquiry for you." appeared in a live reply, the exact bug class fixed 2026-08-03
+   (`engine_constants.py`'s "never mention an internal record" rule). Free-tier model still violates it
+   sometimes despite the existing BAD/GOOD example fix.
+2. **A real complaint got hijacked to the wrong knowledge answer and never created a ticket.** "My order
+   arrived damaged and I'm really unhappy about it" matched knowledge chunk #5290 ("Account & Order
+   Help" — check order status / change shipping address) instead of the real, more relevant Returns &
+   Refunds / Warranty & Support content that exists in the KB (chunks #5287/#5289) — confirmed by direct
+   `psql` lookup, not guessed. Bypassed the LLM entirely via the knowledge-direct shortcut, never created
+   a support ticket despite `auto_create_ticket=True`. Same bug class as 2 previously-fixed
+   keyword-scoring-hijack issues in this project's history (2026-07-16's substring-match fix, and
+   today's earlier M1 fix to the same handler) — likely a keyword-frequency artifact (chunk #5290
+   mentions "order" 3 times in a short passage), not yet root-caused precisely.
+Neither fix started — asked Kashyap which (if either) he wants investigated/fixed now.
+
+First full run against the clone hit 3 real issues — all in the verification/tests, not the underlying
+fixes: (1) forgot `-u` on the clone, so the new `support_stage.active` column didn't exist yet — 25
+cascading errors, all one root cause; (2) my own new `_cron_auto_close_stale_tickets` test assumed
+creation order = processing order, but that model's `_order` sorts newest-first — fixed to assert
+order-independently, matching the sibling `crm_lead` test's already-established pattern (logged as a new
+general Odoo-Mistakes entry, reusable beyond this project); (3) a pre-existing test fixture
+(`TestScheduledFollowups._conversation()`) never set `last_customer_message_at`, so H3's now-correct
+window-check made every happy-path test using it look "outside the window" — fixed the shared fixture,
+not the fix. Full detail on all 3 in the ledger entry.
+
+**What got fixed** (full detail in each fix's inline code comments, referencing "2026-08-10 audit"):
+- **H1**: `ai_queue.py`'s main queue cron now has the same `cr.savepoint()` protection as the 4 crons
+  fixed earlier today.
+- **H2**: `_call_anthropic` (default provider) now has full deadline/retry protection, matching the other
+  6 providers.
+- **H3**: all 4 proactive WhatsApp follow-up call sites (leads/tickets/quotes/abandonment-recovery) now
+  respect the 24h window via the shared `_send_followup_reminder` helper (consolidated `sale_order.py`'s
+  own duplicate branching onto it); `_send_followup_reminder` and `_deliver_whatsapp_message`/
+  `_send_whatsapp_reengagement` now correctly report delivery success/failure instead of always `True`.
+- **M1**: restored the genuinely-relaxed `min_score=3` fallback in `_handle_knowledge_direct_answer`
+  (had silently become identical to the first, stricter call).
+- **M2**: `_fail_queue_job_with_handoff`'s fallback now handles WhatsApp, not just livechat.
+- **M3**: the post-turn-cap "forced final answer" call is now deadline-gated in both Anthropic and
+  OpenAI-compatible paths.
+- **M4**: `_generate_handoff_summary` now checks `_daily_budget_exceeded` before calling the LLM.
+- **M5**: ticket/lead `name`/`description`/`priority`/`category` now flow through the filtered
+  `create_vals` path (respecting `create_field_names`) — only `name` keeps a genuinely server-only
+  fallback via `extra_vals`, since it's `required=True`. **Rewrote the H2 regression test class** in
+  `test_phase7_ticketing.py` since its old assertions directly encoded the M5 bug as expected behavior.
+- **M6**: `support_ticket.py`'s `_cron_auto_close_stale_tickets` now has the same savepoint pattern.
+- **M7 (bounded part)**: added `company_id` domain filtering to all 4 follow-up crons' searches (full
+  `ir.rule` multi-company work deliberately deferred as separate scoped item, per the audit's own
+  suggestion).
+- **M8**: `quick_answer_migrate.xml` now has `noupdate="1"`.
+- **LOW batch**: `_send_whatsapp_reengagement` gained an `already_escalating` guard (structural fix, was
+  implicit before); `support_stage.py` gained an `active` field; `discuss_channel.py`'s guest-email
+  partner match now skips internal partners; `llm_provider.py`/`whatsapp_template.py`'s migration guards
+  now use `active_test=False`; `engine_constants.py`'s action-enum wording fixed. **Deliberately skipped**
+  (flagged, not silently dropped): the `sale_order.py` cron method's cosmetic `_cron_`-prefix rename, and
+  the Google Gemini tool-calling gap (a missing feature, not a bug — out of scope for "fix all").
+
+**Process note**: audit ran as 8 parallel read-only `general-purpose` agents (Plan Mode → Explore agent
+for a fresh file inventory → Plan agent for the 8-track split → approved → executed). Fix pass ran as one
+continuous checklist (tasks #11-22 in this session, all completed), verified together as one batch (task
+#23). Plan file: `~/.claude/plans/i-want-you-to-compressed-hickey.md`. Ledger entry has the full
+per-finding detail: `Development/Odoo/Mistakes/pways_ai_callcenter_ledger.md` (top entry).
+
+**Next**: ask Kashyap whether to (a) restart his live server (pure Python + one schema change, needs
+`-u`) and (b) commit — waiting on his go-ahead for both, nothing pushed yet.
+
+**Loose end from earlier this turn**: the background Monitor watching `ir_cron` for the stale-leads
+cron's next natural run (task `b6mzrpx3t`, from before the audit started) never reported back and this
+turn moved on to the audit/fix-all work — not re-armed. The `a8e27e9` fix (this session's first fix, now
+folded into the "12 fixes" batch above via H1) is covered by the new automated test suite regardless;
+live end-to-end confirmation via watching a real cron fire was a nice-to-have, not still being pursued.
+
+---
+
+**Updated:** 2026-08-10 (earlier) — real bug fixed and **VERIFIED** (`0 failed, 0 error(s) of 333 tests`),
+brain-synced, then committed.
 
 Kashyap pasted a live traceback: cron "Follow up on stale AI-generated leads"
 (`crm_lead.py:_cron_ai_followup_stale_leads`) crashed with `psycopg2.errors.InFailedSqlTransaction` at

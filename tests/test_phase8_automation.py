@@ -141,6 +141,14 @@ class TestScheduledFollowups(TransactionCase):
         })
         return self.env["ai.callcenter.conversation"].sudo().create({
             "partner_id": partner.id, "channel_type": channel_type,
+            # 2026-08-10 audit (H3): _send_followup_reminder now correctly checks the
+            # 24h WhatsApp window - without a recent last_customer_message_at these
+            # conversations looked stale/outside-window (needing a re-engagement
+            # template, which most tests in this class don't configure). Real
+            # stale-lead/ticket/quote conversations have SOME last_customer_message_at
+            # from whenever the customer last spoke; only their record's create_date is
+            # old, which is what these tests are actually about.
+            "last_customer_message_at": fields.Datetime.now(),
         })
 
     def test_stale_ticket_gets_followup(self):
@@ -202,6 +210,21 @@ class TestScheduledFollowups(TransactionCase):
         lead.invalidate_recordset()
         self.assertTrue(lead.ai_followup_sent)
 
+    def test_stale_lead_in_a_different_company_not_followed_up(self):
+        """Real bug, 2026-08-10 audit (M7, bounded part): this cron had no company_id
+        filter at all - a single run would pick up and message every company's stale
+        leads, not just the cron's own running company."""
+        other_company = self.env["res.company"].sudo().create({"name": "Other AI CC Company"})
+        conversation = self._conversation()
+        lead = self.env["crm.lead"].sudo().create({
+            "name": "Other-company lead", "ai_generated": True,
+            "ai_conversation_id": conversation.id, "company_id": other_company.id,
+        })
+        self._backdate_create_date("crm_lead", lead.id, 5)
+        self.env["crm.lead"]._cron_ai_followup_stale_leads()
+        lead.invalidate_recordset()
+        self.assertFalse(lead.ai_followup_sent)
+
     def test_won_lead_not_followed_up(self):
         conversation = self._conversation()
         won_stage = self.env["crm.stage"].search([("is_won", "=", True)], limit=1)
@@ -251,6 +274,40 @@ class TestScheduledFollowups(TransactionCase):
         lead1.invalidate_recordset()
         lead2.invalidate_recordset()
         self.assertEqual(sum([lead1.ai_followup_sent, lead2.ai_followup_sent]), 1)
+
+    def test_stale_quote_gets_followup(self):
+        """sale_order.py's cron had zero test coverage anywhere (2026-08-10 audit) -
+        also now consolidated onto the shared _send_followup_reminder helper instead of
+        duplicating its own livechat/whatsapp branching."""
+        conversation = self._conversation()
+        order = self.env["sale.order"].create({
+            "partner_id": conversation.partner_id.id,
+            "ai_generated": True, "ai_conversation_id": conversation.id, "state": "sent",
+        })
+        self._backdate_create_date("sale_order", order.id, 5)
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        with patch.object(
+            type(self.env["ai.callcenter.whatsapp.api"]), "_request", return_value={}
+        ):
+            self.env["sale.order"]._pways_ai_followup_unconfirmed_quotes()
+        order.invalidate_recordset()
+        self.assertTrue(order.ai_followup_sent)
+        followup_msg = self.env["ai.callcenter.message"].search([
+            ("conversation_id", "=", conversation.id), ("action_taken", "=", "followup_reminder"),
+        ])
+        self.assertTrue(followup_msg)
+
+    def test_fresh_quote_no_followup(self):
+        conversation = self._conversation()
+        order = self.env["sale.order"].create({
+            "partner_id": conversation.partner_id.id,
+            "ai_generated": True, "ai_conversation_id": conversation.id, "state": "sent",
+        })
+        self.env["sale.order"]._pways_ai_followup_unconfirmed_quotes()
+        order.invalidate_recordset()
+        self.assertFalse(order.ai_followup_sent)
 
 
 @tagged("post_install", "-at_install")

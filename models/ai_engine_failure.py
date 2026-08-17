@@ -140,13 +140,18 @@ class AICallcenterEngine(models.AbstractModel):
                 "AI Call Center: handoff failed for queue job %s — posting fallback message",
                 job.id,
             )
+            fallback = (
+                config.get("failure_handoff_message")
+                or "I'm sorry — I'm having trouble right now. "
+                "A representative will help you shortly. Please stay connected."
+            )
+            # Real bug, 2026-08-10 audit (M2): this fallback only ever handled the
+            # livechat channel (job.channel_id is always falsy for WhatsApp - no
+            # discuss.channel is involved), so a WhatsApp customer hitting this same
+            # failure got neither the fallback message nor an escalated conversation
+            # state, while a livechat customer got both.
             if job.channel_id and job.channel_type == "livechat":
                 self._set_livechat_typing(job.channel_id, False)
-                fallback = (
-                    config.get("failure_handoff_message")
-                    or "I'm sorry — I'm having trouble right now. "
-                    "A representative will help you shortly. Please stay connected."
-                )
                 author = job.channel_id._pways_ai_author_partner()
                 job.channel_id.sudo().message_post(
                     body=fallback,
@@ -158,7 +163,14 @@ class AICallcenterEngine(models.AbstractModel):
                     "ai_cc_active": False,
                     "livechat_status": "need_help",
                 })
-                conversation.write({"state": "escalated"})
+            elif job.channel_type == "whatsapp" and job.partner_id:
+                # already_escalating=True since conversation.write below already marks
+                # this escalated - avoids the 2026-08-05 recursion class if this send
+                # itself also fails.
+                self._deliver_whatsapp_message(
+                    conversation, job.partner_id, fallback, already_escalating=True
+                )
+            conversation.write({"state": "escalated"})
             return False
 
 apply_method_logging(AICallcenterEngine)

@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Deactivate legacy demo menu quick answers; knowledge Options documents replace them. -->
-    <data>
+    <!-- Deactivate legacy demo menu quick answers; knowledge Options documents replace them.
+         noupdate="1" (real bug, 2026-08-10 audit, M8): without it, this one-time migration
+         re-fires on every module upgrade, silently reverting an admin's manual
+         re-activation of this record. Every other data file in this module already
+         uses noupdate="1"; this was the one exception. -->
+    <data noupdate="1">
         <record id="quick_answer_menu_1" model="ai.callcenter.quick.answer">
             <field name="active" eval="False"/>
         </record>

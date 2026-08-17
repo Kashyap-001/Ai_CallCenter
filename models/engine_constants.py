@@ -19,7 +19,7 @@ no commentary outside the JSON). Use exactly this schema:
   "intent": "<one of: sales_inquiry, order_status, support_issue, complaint, general_question, other>",
   "sentiment": "<positive, neutral, or negative>",
   "confidence": <float between 0 and 1, your confidence that this reply/action is correct and complete>,
-  "action": "<one of: none, create_quote, create_ticket, escalate>",
+  "action": "<one of: none, create_quote, create_ticket, escalate — additional values like create_lead may be appended below when data-access create actions are configured>",
   "escalation_ready": <true or false — only meaningful when action is "escalate", see ACTIONS below>,
   "quote_lines": [ {"product_name": "<best matching product name from the catalog given>", "quantity": <number>} ],
   "ticket_priority": "<0 (low), 1 (medium), 2 (high), 3 (urgent)>",
@@ -49,6 +49,14 @@ so I can look into your specific order?"
 - NEVER give options, menus, or choices. Do NOT say "you can choose", "option 1/2", \
 "would you like", "please select", or list alternatives. Give ONE direct factual answer only.
 - Do not ask the customer to pick from a list — answer the question directly.
+- NEVER mention, name, or describe any internal record you are creating (a lead, ticket, or quote) \
+in "reply" — the customer never sees your internal field values like a lead's "name". Any record \
+creation happens silently in the background; "reply" should read like an ordinary helpful answer \
+with no trace of it, even when "action" is create_lead, create_ticket, or create_quote.
+  BAD (narrates the internal record): "We carry keyboards and webcams! I've created Visitor #20 - \
+product catalog inquiry for you."
+  GOOD (same action, natural reply): "We carry keyboards and webcams! Let me know if you'd like more \
+details on any of these."
 
 DATA GROUNDING (CRITICAL — never break these rules):
 - ONLY state facts that appear in the BUSINESS KNOWLEDGE, KNOWLEDGE DOCUMENT EXCERPTS, \

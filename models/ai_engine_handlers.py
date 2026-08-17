@@ -20,6 +20,23 @@ class AICallcenterEngine(models.AbstractModel):
         re.IGNORECASE,
     )
 
+    # Real bug, 2026-08-10 live behavioral check: "What's the status of my last order?"
+    # (a real customer, a real confirmed order) matched a topically-plausible but
+    # fundamentally unhelpful knowledge chunk verbatim - its wording described the
+    # AI's OWN lookup capability ("which the AI can already look up directly") rather
+    # than being real customer-facing content, because a knowledge-direct answer never
+    # reaches the LLM or the already partner-scoped data-access lookup that could
+    # actually answer with the customer's real data. This isn't a scoring bug like the
+    # two fixed earlier today (the keyword match here is topically correct) - it's a
+    # routing gap: a personal/possessive "my order/ticket/..." phrasing should never be
+    # answered from a generic knowledge snippet, since even a perfectly-matched chunk
+    # can only ever describe a general POLICY, never the customer's own specific data.
+    _PERSONAL_DATA_PATTERN = re.compile(
+        r"\bmy\s+(?:last\s+|latest\s+|recent\s+)?(?:order|ticket|invoice|account|delivery|"
+        r"shipment|subscription|profile)s?\b",
+        re.IGNORECASE,
+    )
+
     def _handle_direct_lookup(
         self, conversation, partner, channel, channel_type, body, config, typing_already_visible=False
     ):
@@ -157,6 +174,17 @@ class AICallcenterEngine(models.AbstractModel):
         """Reply from uploaded knowledge without calling the LLM when match is strong enough."""
         if not config.get("knowledge_enabled") or not config.get("knowledge_direct_enabled", True):
             return False
+        if (
+            partner
+            and config.get("data_access_enabled", True)
+            and self._PERSONAL_DATA_PATTERN.search(body or "")
+        ):
+            # Defer to the LLM (which has the customer's own partner-scoped
+            # data-access snippet already in its context) instead of a generic
+            # knowledge chunk - only when there's actually a real partner and a
+            # real data-access path that could answer better; otherwise the
+            # knowledge answer is still the best available response.
+            return False
 
         chunk_model = self.env["ai.callcenter.knowledge.chunk"].sudo()
         company_id = self.env.company.id
@@ -168,8 +196,15 @@ class AICallcenterEngine(models.AbstractModel):
             conversation=conversation,
         )
         if not chunk and chunk_model._looks_like_customer_question(body):
+            # Real regression, 2026-08-10 audit (M1): an earlier per-team-scoping
+            # refactor silently swapped this call's originally-hardcoded, more lenient
+            # min_score=3 for the same min_score variable as the first call above -
+            # making the two calls deterministically identical and turning this
+            # "relax the threshold for clearly question-shaped input" fallback into
+            # dead code. Restored as a genuinely relaxed threshold, distinct from the
+            # admin-configured min_score.
             chunk = chunk_model.find_qa_match(
-                body, company_id=company_id, min_score=min_score, team_id=team_id,
+                body, company_id=company_id, min_score=min(min_score, 3), team_id=team_id,
                 conversation=conversation,
             )
         if not chunk:

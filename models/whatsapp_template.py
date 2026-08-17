@@ -57,7 +57,10 @@ class AICallcenterWhatsappTemplate(models.Model):
     def _migrate_legacy_reengagement_template(self):
         """One-time migration from the old single ai_cc_whatsapp_reengagement_template
         Settings field into a real template record."""
-        if self.search_count([]):
+        # LOW finding, 2026-08-10 audit: search_count([]) applies the default
+        # active_test=True, so it counts 0 (and this "one-time" migration silently
+        # re-fires, recreating a duplicate) if an admin has archived every template.
+        if self.with_context(active_test=False).search_count([]):
             return
         icp = self.env["ir.config_parameter"].sudo()
         legacy_name = icp.get_param("pways_ai_callcenter.whatsapp_reengagement_template", "")

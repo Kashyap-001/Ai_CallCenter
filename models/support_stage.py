@@ -27,6 +27,14 @@ class AICallcenterSupportStage(models.Model):
         string="Folded in Kanban",
         help="Fold this column in kanban when empty to save space.",
     )
+    # LOW finding, 2026-08-10 audit: unlike its sibling config models
+    # (support_team.py, support_category.py), this had no active field - a stage
+    # could only be removed entirely (cascade-deleted with its team), never
+    # individually archived.
+    active = fields.Boolean(
+        default=True,
+        help="Uncheck to hide this stage from selection lists without deleting it.",
+    )
 
 from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
 

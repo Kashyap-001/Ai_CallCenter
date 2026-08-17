@@ -39,3 +39,4 @@ from . import test_response_priority
 from . import test_semantic_search
 from . import test_verified_learning
 from . import test_whatsapp
+from . import test_internal_record_leak

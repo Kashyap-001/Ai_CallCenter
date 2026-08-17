@@ -234,3 +234,114 @@ class TestResponsePriority(TransactionCase):
         reply = engine._enforce_direct_answer(optiony, config)
         self.assertNotIn("option 1", reply.lower())
         self.assertIn("open Monday", reply)
+
+
+@tagged("post_install", "-at_install")
+class TestKnowledgeDirectAnswerRelaxedThreshold(TransactionCase):
+    """Real regression, 2026-08-10 audit (M1): _handle_knowledge_direct_answer's second
+    find_qa_match call (a fallback specifically for clearly question-shaped input that
+    missed on the first, stricter pass) had silently become identical to the first call
+    - a later per-team-scoping refactor swapped its originally-hardcoded min_score=3 for
+    the same min_score variable as the first call, making the "relax the threshold"
+    safety net dead code with no error anywhere."""
+
+    def test_second_call_uses_a_relaxed_threshold_distinct_from_the_configured_one(self):
+        engine = self.env["ai.callcenter.engine"].sudo()
+        partner = self.env["res.partner"].create({"name": "Threshold Test Customer"})
+        conversation = self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": partner.id, "channel_type": "whatsapp",
+        })
+        config = {
+            "knowledge_enabled": True, "knowledge_direct_enabled": True,
+            "knowledge_direct_min_score": 5,
+        }
+        Chunk = self.env["ai.callcenter.knowledge.chunk"].sudo()
+        calls = []
+
+        def fake_find_qa_match(body, company_id=None, min_score=None, team_id=None, conversation=None):
+            calls.append(min_score)
+            return None
+
+        with patch.object(
+            type(Chunk), "find_qa_match", side_effect=fake_find_qa_match,
+        ), patch.object(
+            type(Chunk), "find_best_match", return_value=(None, 0),
+        ):
+            engine._handle_knowledge_direct_answer(
+                conversation, partner, False, "whatsapp",
+                "What is your return policy?", config,
+            )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0], 5)
+        self.assertEqual(calls[1], 3)
+        self.assertLess(calls[1], calls[0])
+
+
+@tagged("post_install", "-at_install")
+class TestKnowledgeDirectAnswerSkipsPersonalDataRequests(TransactionCase):
+    """Real bug, 2026-08-10 live behavioral check: "What's the status of my last order?"
+    (a real customer with a real confirmed order) matched a topically-plausible knowledge
+    chunk verbatim instead of deferring to the LLM + the customer's own partner-scoped
+    order data - not a scoring bug (the keyword match was topically correct), but a
+    routing gap: even a perfectly-matched chunk can only ever describe a general policy,
+    never the customer's actual data."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env["ir.config_parameter"].sudo().set_param(
+            "pways_ai_callcenter.data_access_enabled", "True"
+        )
+        cls.partner = cls.env["res.partner"].create({"name": "Personal Data Test Customer"})
+        cls.conversation = cls.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": cls.partner.id, "channel_type": "whatsapp",
+        })
+        cls.engine = cls.env["ai.callcenter.engine"].sudo()
+        document = cls.env["ai.callcenter.knowledge.document"].sudo().create({
+            "name": "Order Help Doc", "content_type": "text", "state": "ready",
+        })
+        cls.env["ai.callcenter.knowledge.chunk"].sudo().create({
+            "document_id": document.id, "name": "Order Status Help", "chunk_type": "text",
+            "content": (
+                "Customers can check order status using their order number. To change a "
+                "shipping address, the order must not have shipped yet."
+            ),
+        })
+        Document = cls.env["ai.callcenter.knowledge.document"]
+        cls.other_docs = Document.search([("active", "=", True), ("id", "!=", document.id)])
+        cls.other_docs.write({"active": False})
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.other_docs.write({"active": True})
+        super().tearDownClass()
+
+    def _config(self):
+        return {
+            "knowledge_enabled": True, "knowledge_direct_enabled": True,
+            "knowledge_direct_min_score": 2, "data_access_enabled": True,
+        }
+
+    def test_personal_order_question_skips_the_knowledge_shortcut(self):
+        result = self.engine._handle_knowledge_direct_answer(
+            self.conversation, self.partner, False, "whatsapp",
+            "What's the status of my last order?", self._config(),
+        )
+        self.assertFalse(result)
+
+    def test_general_order_policy_question_still_uses_the_knowledge_shortcut(self):
+        result = self.engine._handle_knowledge_direct_answer(
+            self.conversation, self.partner, False, "whatsapp",
+            "How do I check an order status?", self._config(),
+        )
+        self.assertTrue(result)
+
+    def test_personal_data_pattern_ignored_without_a_partner(self):
+        # No partner identified - nothing to defer to a data-access lookup for, so the
+        # knowledge answer is still the best available response rather than silently
+        # giving up on an anonymous visitor.
+        result = self.engine._handle_knowledge_direct_answer(
+            self.conversation, False, False, "whatsapp",
+            "What's the status of my last order?", self._config(),
+        )
+        self.assertTrue(result)

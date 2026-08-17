@@ -164,6 +164,19 @@ class TestHandoffSummary(TransactionCase):
         mock_call.assert_not_called()
         self.assertEqual(self.conversation.handoff_summary, "Already summarized.")
 
+    def test_no_summary_call_when_daily_budget_already_exceeded(self):
+        """Real bug, 2026-08-10 audit (M4): keyword/frustration-keyword escalation
+        reaches action_escalate() (and this summary call) before the main pipeline's
+        own daily budget check is ever reached - this was the one LLM call path that
+        could spend uncounted against the org-wide daily cap."""
+        engine = self.env["ai.callcenter.engine"]
+        with patch.object(type(engine), "_daily_budget_exceeded", return_value=True), patch.object(
+            type(engine), "_call_llm",
+        ) as mock_call:
+            self.conversation.action_escalate()
+        mock_call.assert_not_called()
+        self.assertFalse(self.conversation.handoff_summary)
+
 
 @tagged("post_install", "-at_install")
 class TestSustainedSentimentEscalation(TransactionCase):

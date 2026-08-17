@@ -95,7 +95,28 @@ class AICallcenterEngine(models.AbstractModel):
                 body=reminder_text, message_type="comment", subtype_xmlid="mail.mt_comment"
             )
         elif conversation.channel_type == "whatsapp" and conversation.partner_id:
-            self._deliver_whatsapp_message(conversation, conversation.partner_id, reminder_text)
+            # Real bug, 2026-08-10 audit (H3): every proactive follow-up call site
+            # (this method, used by stale-ticket/stale-lead/abandonment-recovery crons)
+            # called _deliver_whatsapp_message unconditionally, with no 24h-window
+            # check - unlike the normal AI-reply path, which already branches to the
+            # template-based re-engagement send when the window has expired. Outside
+            # the window, Meta's real API rejects a free-form send; the exception was
+            # swallowed inside _deliver_whatsapp_message and silently turned into an
+            # unconditional force-escalate with zero message ever reaching the
+            # customer - while this method still reported success below regardless.
+            if self._within_whatsapp_window(conversation):
+                delivered = self._deliver_whatsapp_message(
+                    conversation, conversation.partner_id, reminder_text
+                )
+            else:
+                delivered = self._send_whatsapp_reengagement(
+                    conversation, conversation.partner_id, reminder_text, {}
+                )
+            if not delivered:
+                # Don't mark this reminder "sent" on a real delivery failure - leaving
+                # the flag False lets the cron pick it up again on its next run instead
+                # of silently giving up after one failed attempt.
+                return False
         else:
             return False
         self.env["ai.callcenter.message"].create({
@@ -126,7 +147,7 @@ class AICallcenterEngine(models.AbstractModel):
                 partner.id,
             )
             if already_escalating:
-                return
+                return False
             conversation.action_escalate()
             self.env["ai.callcenter.message"].create({
                 "conversation_id": conversation.id,
@@ -134,9 +155,10 @@ class AICallcenterEngine(models.AbstractModel):
                 "body": "Could not deliver reply: no WhatsApp phone number on file. Escalated to a human.",
                 "action_taken": "escalate_no_phone",
             })
-            return
+            return False
         try:
             api.send_message(phone, reply)
+            return True
         except Exception:
             _logger.exception(
                 "AI Call Center: failed to send WhatsApp message for conversation %s",
@@ -144,8 +166,17 @@ class AICallcenterEngine(models.AbstractModel):
             )
             if not already_escalating:
                 conversation.action_escalate()
+            return False
 
-    def _send_whatsapp_reengagement(self, conversation, partner, reply, config):
+    def _send_whatsapp_reengagement(self, conversation, partner, reply, config, already_escalating=False):
+        """already_escalating=True mirrors _deliver_whatsapp_message's own parameter
+        (2026-08-05 fix) - this method previously called action_escalate()
+        unconditionally on all 3 failure branches with no such guard. Currently safe in
+        practice only because action_escalate's own WhatsApp branch re-checks the same
+        window and finds it still expired, taking a log-and-skip path instead of
+        attempting another send - an implicit invariant, not a structural one (2026-08-10
+        audit, LOW finding). Made explicit here so it can't silently break if that
+        sibling logic ever changes."""
         template = self.env["ai.callcenter.whatsapp.template"].sudo().get_reengagement_template(
             company_id=self.env.company.id
         )
@@ -158,6 +189,8 @@ class AICallcenterEngine(models.AbstractModel):
                 conversation.id,
                 reply,
             )
+            if already_escalating:
+                return False
             conversation.action_escalate()
             self.env["ai.callcenter.message"].create(
                 {
@@ -168,13 +201,14 @@ class AICallcenterEngine(models.AbstractModel):
                     "action_taken": "escalate_no_template",
                 }
             )
-            return
+            return False
 
         api = self.env["ai.callcenter.whatsapp.api"].sudo()
         phone = api.get_partner_phone(partner)
         if not phone:
-            conversation.action_escalate()
-            return
+            if not already_escalating:
+                conversation.action_escalate()
+            return False
 
         try:
             lang_code = template.language_code or "en"
@@ -187,11 +221,14 @@ class AICallcenterEngine(models.AbstractModel):
                     "action_taken": "whatsapp_template_reengagement",
                 }
             )
+            return True
         except Exception:
             _logger.exception(
                 "AI Call Center: failed to send WhatsApp re-engagement template for conversation %s",
                 conversation.id,
             )
-            conversation.action_escalate()
+            if not already_escalating:
+                conversation.action_escalate()
+            return False
 
 apply_method_logging(AICallcenterEngine)

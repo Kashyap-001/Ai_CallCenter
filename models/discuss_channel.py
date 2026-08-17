@@ -293,7 +293,12 @@ class DiscussChannel(models.Model):
                 partner = self.env["res.partner"].sudo().search(
                     [("email", "=ilike", guest.email)], limit=1
                 )
-                if partner:
+                # LOW finding, 2026-08-10 audit: a guest supplying an email that
+                # happens to match an existing INTERNAL partner's address (e.g. a
+                # customer who knows a staff member's email) used to get that internal
+                # partner linked as the conversation's customer. Skip the match and
+                # fall through to creating a fresh guest partner instead.
+                if partner and not self._pways_ai_partner_is_internal(partner):
                     return partner
             return self.env["res.partner"].sudo().create({
                 "name": guest.name or "Live Chat Visitor",

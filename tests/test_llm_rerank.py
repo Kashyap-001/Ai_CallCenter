@@ -52,6 +52,18 @@ class TestLlmRerank(TransactionCase):
             result = self.engine._rerank_chunks_with_llm(self.chunks, "query", self.config, limit=2)
         self.assertEqual(list(result.ids), list(self.chunks[:2].ids))
 
+    def test_rerank_uses_a_tight_deadline_not_the_main_calls_full_retry_budget(self):
+        # Real production incident, 2026-08-03: this optional call shared the main reply
+        # call's full retry budget, and the two stacking together exceeded Odoo's own cron
+        # job time limit, force-killing the whole worker mid-transaction. It already falls
+        # back gracefully on any failure, so it must ask for a short deadline, not the
+        # default ~80s one the main reply call gets.
+        with patch.object(
+            type(self.engine), "_call_llm", return_value=({"relevant_ids": [0]}, None),
+        ) as mock_call_llm:
+            self.engine._rerank_chunks_with_llm(self.chunks, "query", self.config, limit=2)
+        self.assertEqual(mock_call_llm.call_args.kwargs.get("deadline_seconds"), 15)
+
     def test_rerank_falls_back_on_malformed_response(self):
         with patch.object(
             type(self.engine), "_call_llm",

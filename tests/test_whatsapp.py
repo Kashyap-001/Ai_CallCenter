@@ -329,6 +329,79 @@ class TestWhatsappDelivery(TransactionCase):
 
 
 @tagged("post_install", "-at_install")
+class TestFollowupReminderWhatsappWindow(TransactionCase):
+    """Real bug, 2026-08-10 audit (H3): every proactive follow-up cron (stale leads/
+    tickets/quotes, abandonment recovery) called _deliver_whatsapp_message directly with
+    no 24h-window check - a reminder sent 3+ days after order/ticket creation is always
+    outside the window, so Meta's API rejects it and the failure silently turns into an
+    unconditional force-escalate with zero message reaching the customer, while the
+    caller still reported success. _send_followup_reminder now branches on the window
+    the same way _deliver_whatsapp_reply already did, and correctly returns False on a
+    real delivery failure instead of always True."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        icp = cls.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        cls.partner = cls.env["res.partner"].create({"name": "Followup WA Customer", "phone": "+14155550500"})
+        cls.engine = cls.env["ai.callcenter.engine"]
+
+    def _conversation(self, last_customer_message_at):
+        return self.env["ai.callcenter.conversation"].sudo().create({
+            "partner_id": self.partner.id,
+            "channel_type": "whatsapp",
+            "last_customer_message_at": last_customer_message_at,
+        })
+
+    def test_inside_window_sends_free_form_reminder(self):
+        conversation = self._conversation(fields.Datetime.now())
+        with patch.object(
+            type(self.env["ai.callcenter.whatsapp.api"]), "_request", return_value={}
+        ) as mock_request:
+            result = self.engine._send_followup_reminder(conversation, "Following up on your order")
+        self.assertTrue(result)
+        mock_request.assert_called_once()
+        self.assertEqual(mock_request.call_args[0][0]["type"], "text")
+
+    def test_outside_window_uses_reengagement_template_not_a_raw_send(self):
+        self.env["ai.callcenter.whatsapp.template"].sudo().create({
+            "name": "Test Re-engagement", "template_name": "reengage_customer",
+            "language_code": "en", "is_reengagement_default": True,
+        })
+        old_timestamp = fields.Datetime.subtract(fields.Datetime.now(), days=3)
+        conversation = self._conversation(old_timestamp)
+        with patch.object(
+            type(self.env["ai.callcenter.whatsapp.api"]), "_request", return_value={}
+        ) as mock_request:
+            result = self.engine._send_followup_reminder(conversation, "Following up on your order")
+        self.assertTrue(result)
+        mock_request.assert_called_once()
+        self.assertEqual(mock_request.call_args[0][0]["type"], "template")
+
+    def test_outside_window_without_template_does_not_falsely_report_success(self):
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.whatsapp_reengagement_template", "")
+        old_timestamp = fields.Datetime.subtract(fields.Datetime.now(), days=3)
+        conversation = self._conversation(old_timestamp)
+        with patch.object(
+            type(self.env["ai.callcenter.whatsapp.api"]), "_request", return_value={}
+        ) as mock_request:
+            result = self.engine._send_followup_reminder(conversation, "Following up on your order")
+        # Real bug: this used to return True unconditionally even when delivery failed
+        # and the conversation got force-escalated with no message ever sent.
+        self.assertFalse(result)
+        mock_request.assert_not_called()
+        self.assertEqual(conversation.state, "escalated")
+        no_followup_message = self.env["ai.callcenter.message"].search([
+            ("conversation_id", "=", conversation.id), ("action_taken", "=", "followup_reminder"),
+        ])
+        self.assertFalse(no_followup_message)
+
+
+@tagged("post_install", "-at_install")
 class TestWhatsappWamidUniqueConstraint(TransactionCase):
     """Regression test, 2026-08-05 audit (M2): the webhook's dedup check
     (search_count then create) was check-then-create, not atomic - two concurrent

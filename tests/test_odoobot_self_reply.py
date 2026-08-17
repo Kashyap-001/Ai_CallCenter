@@ -72,3 +72,21 @@ class TestOdooBotSelfReply(TransactionCase):
     def test_real_customer_partner_still_resolves_correctly(self):
         """The fix must not break normal customer message handling."""
         self.assertFalse(self.channel._pways_ai_partner_is_internal(self.customer))
+
+    def test_guest_email_matching_an_internal_partner_does_not_get_linked(self):
+        """LOW finding, 2026-08-10 audit: a livechat guest supplying an email that
+        happens to match an existing INTERNAL partner's address (e.g. a customer who
+        knows a staff member's email) used to get that internal partner linked as the
+        conversation's customer instead of a fresh guest partner being created."""
+        internal_partner = self.env.ref("base.user_admin").partner_id
+        internal_partner.email = "staff@example.com"
+        guest = self.env["mail.guest"].sudo().create({
+            "name": "Curious Visitor", "email": "staff@example.com",
+        })
+        message = self.env["mail.message"].sudo().create({
+            "model": "discuss.channel", "res_id": self.channel.id,
+            "message_type": "comment", "body": "hi", "author_guest_id": guest.id,
+        })
+        resolved = self.channel._pways_ai_resolve_customer_partner(message)
+        self.assertNotEqual(resolved, internal_partner)
+        self.assertEqual(resolved.name, "Curious Visitor")

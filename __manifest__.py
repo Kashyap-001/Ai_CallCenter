@@ -1,11 +1,11 @@
 {
-    "name": "PWays AI Call Center (WhatsApp & Live Chat AI Agent)",
+    "name": "AI Customer Support",
     "version": "19.0.1.0.0",
     "category": "Sales/CRM",
     "summary": "AI-powered customer representative for WhatsApp & Live Chat "
                 "that answers queries and auto-generates Quotations or Support Tickets.",
     "description": """
-PWays AI Call Center
+AI Customer Support
 =====================
 Community edition AI agent for WhatsApp and Live Chat — no Enterprise apps required.
 
@@ -39,12 +39,21 @@ Requirements
 * Meta WhatsApp Business Cloud API credentials for the WhatsApp channel.
 * An API key from your LLM provider configured under AI Call Center → LLM Providers.
 
+Data & Privacy
+--------------
+This module sends customer messages — and, if you enable the optional
+Customer Profile Notes data source, internal partner notes — to the LLM
+provider you configure, using your own API key. If you enable the WhatsApp
+channel, customer messages are also sent to Meta's WhatsApp Cloud API using
+your own Meta credentials. No data leaves your Odoo instance until you add
+these credentials yourself under AI Call Center -> Configuration.
+
 Note: this module talks to an external LLM API over HTTPS. Make sure
 outgoing network access to your provider's API endpoint is allowed from
 the Odoo server.
 """,
-    "author": "PWays",
-    "website": "https://www.pways.dev",
+    "author": "Preciseways",
+    "website": "https://preciseways.com/",
     "license": "LGPL-3",
     "depends": [
         "base",
@@ -98,6 +107,7 @@ the Odoo server.
     "demo": [
         "data/ai_callcenter_demo_data.xml",
     ],
+    "images": ["static/description/flow-banner.gif"],
     "assets": {
         "im_livechat.assets_embed_core": [
             "pways_ai_callcenter/static/src/**/*",

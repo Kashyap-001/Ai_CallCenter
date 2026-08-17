@@ -85,3 +85,32 @@ class TestFailureHandoff(TransactionCase):
             [("partner_id", "=", self.customer.id)], limit=1
         )
         self.assertEqual(conversation.state, "escalated")
+
+    def test_inner_failure_on_whatsapp_still_sends_fallback_and_escalates(self):
+        """Real bug, 2026-08-10 audit (M2): this except-block's fallback only ever
+        checked job.channel_id (always falsy for WhatsApp, which has no discuss.channel)
+        - a WhatsApp customer hitting this same inner failure got no fallback message
+        and the conversation was never marked escalated, unlike the livechat case above."""
+        icp = self.env["ir.config_parameter"].sudo()
+        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        wa_customer = self.env["res.partner"].create({
+            "name": "WA Failure Handoff Customer", "phone": "+14155550600",
+        })
+        job = self.env["ai.callcenter.queue"].create({
+            "partner_id": wa_customer.id, "channel_type": "whatsapp", "body": "help",
+        })
+        with patch.object(
+            type(self.engine), "_handle_processing_failure",
+            side_effect=RuntimeError("boom"),
+        ), patch.object(
+            type(self.env["ai.callcenter.whatsapp.api"]), "_request", return_value={},
+        ) as mock_request:
+            result = self.engine._fail_queue_job_with_handoff(job, "original error")
+
+        self.assertEqual(result, False)
+        mock_request.assert_called_once()
+        conversation = self.env["ai.callcenter.conversation"].search(
+            [("partner_id", "=", wa_customer.id)], limit=1
+        )
+        self.assertEqual(conversation.state, "escalated")

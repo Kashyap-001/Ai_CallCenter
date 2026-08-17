@@ -179,11 +179,14 @@ class AICallcenterSupportTicket(models.Model):
         """8.2 — extends the sale.order quote-reminder pattern to AI-generated tickets
         that have gone quiet, before 7.4's auto-close cron eventually closes them."""
         cutoff = fields.Datetime.now() - timedelta(days=days_threshold)
+        # Real bug, 2026-08-10 audit (M7, bounded part): no company_id filter at all -
+        # see the identical fix + ponytail note in crm_lead.py's stale-lead cron.
         tickets = self.search([
             ("ai_generated", "=", True),
             ("ai_followup_sent", "=", False),
             ("stage_id.is_close", "=", False),
             ("create_date", "<=", cutoff),
+            "|", ("company_id", "=", False), ("company_id", "=", self.env.company.id),
         ])
         engine = self.env["ai.callcenter.engine"]
         for ticket in tickets:
@@ -227,16 +230,33 @@ class AICallcenterSupportTicket(models.Model):
         if days <= 0:
             return
         cutoff = fields.Datetime.now() - timedelta(days=days)
+        # Real bug, 2026-08-10 audit (M7, bounded part): no company_id filter at all -
+        # see the identical fix + ponytail note in crm_lead.py's stale-lead cron.
         stale_tickets = self.search([
             ("stage_id.is_close", "=", False),
             ("write_date", "<", cutoff),
+            "|", ("company_id", "=", False), ("company_id", "=", self.env.company.id),
         ])
         for ticket in stale_tickets:
-            closing_stage = self.env["ai.callcenter.support.stage"].search([
-                ("team_id", "=", ticket.team_id.id), ("is_close", "=", True),
-            ], order="sequence", limit=1)
-            if closing_stage:
-                ticket.stage_id = closing_stage
+            try:
+                # Real bug, 2026-08-10 audit (M6): this cron had none of the
+                # savepoint/per-record commit protection its 5 sibling crons already
+                # had - a single ticket's write failing (constraint violation,
+                # concurrent-update conflict) would silently roll back the ENTIRE
+                # batch's closures for that run, not just the offending ticket.
+                with self.env.cr.savepoint():
+                    closing_stage = self.env["ai.callcenter.support.stage"].search([
+                        ("team_id", "=", ticket.team_id.id), ("is_close", "=", True),
+                    ], order="sequence", limit=1)
+                    if closing_stage:
+                        ticket.stage_id = closing_stage
+            except Exception:
+                _logger.exception(
+                    "AI Call Center: failed to auto-close stale ticket %s", ticket.id
+                )
+            finally:
+                if not odoo_config["test_enable"]:
+                    self.env.cr.commit()
 
     @api.model
     def _default_stage_id(self):
