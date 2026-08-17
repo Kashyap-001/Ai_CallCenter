@@ -149,19 +149,36 @@ class AICallcenterQueue(models.Model):
                 # _fail_queue_job_with_handoff() calls and the finally's cr.commit(),
                 # would then fail too with InFailedSqlTransaction, uncaught (no outer
                 # try around the whole loop), killing every remaining job in this batch.
-                # Same bug class fixed 2026-08-10 in the 4 follow-up crons - this is the
-                # main queue processor, so it needs the identical savepoint guard.
-                with self.env.cr.savepoint():
-                    engine.process_incoming_message(
-                        job.partner_id, job.channel_id, job.channel_type, job.body, queue=job
-                    )
-                    job.write({
-                        "state": "done",
-                        "processed_date": fields.Datetime.now(),
-                        "error_message": False,
-                    })
+                #
+                # REAL BUG, found live 2026-08-17: an earlier version of this fix wrapped
+                # this whole block in `with self.env.cr.savepoint():`, matching the 4
+                # follow-up crons. That's wrong HERE specifically - unlike those crons,
+                # process_incoming_message's own reply-delivery pipeline
+                # (_set_livechat_typing -> _flush_livechat_bus, ai_engine_delivery.py)
+                # does a REAL cr.commit() almost immediately for every livechat message,
+                # to push the typing indicator live. A real commit ends the transaction a
+                # savepoint belongs to, so releasing the savepoint on a normal exit then
+                # crashed with InvalidSavepointSpecification, which cascaded into
+                # InFailedSqlTransaction for the retry bookkeeping below AND the
+                # finally's own commit() - silently rolling back the "done" write and
+                # leaving the job stuck in 'processing' forever. Invisible to the test
+                # suite because _flush_livechat_bus() no-ops under test_enable. Rolling
+                # back explicitly (only reachable, like the commit below, outside tests)
+                # gives the same protection without the savepoint/commit conflict - a
+                # rollback only discards this transaction's own uncommitted work, it
+                # can't undo something process_incoming_message already committed.
+                engine.process_incoming_message(
+                    job.partner_id, job.channel_id, job.channel_type, job.body, queue=job
+                )
+                job.write({
+                    "state": "done",
+                    "processed_date": fields.Datetime.now(),
+                    "error_message": False,
+                })
             except Exception as exc:  # noqa: BLE001
                 _logger.exception("AI Call Center: failed to process queue job %s", job.id)
+                if not odoo_config["test_enable"]:
+                    self.env.cr.rollback()
                 retries = job.retry_count + 1
                 if retries < max_retries:
                     job.write({

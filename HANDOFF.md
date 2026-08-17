@@ -1,17 +1,56 @@
 # HANDOFF — pways_ai_callcenter
 
-**Updated:** 2026-08-17 (new session start) — devclaude session started. AGENTS.md, odoo-tutor skill,
-and vault memory (MEMORY.md index + `session_pways_ai_callcenter.md` + related project memory files)
-confirmed loaded. `/loop 30m` running to keep this file current and brain-sync any fixes. **Working
-tree unchanged since 2026-08-10** — large uncommitted batch still sitting there from the 4th-round
-crash-fix session (`ai_engine.py`, `ai_engine_failure.py`, `ai_engine_handlers.py`, `ai_engine_llm.py`,
-`ai_engine_prompt.py`, `ai_engine_whatsapp.py`, `ai_queue.py`, `crm_lead.py`, `data_access.py`,
-`discuss_channel.py`, `engine_constants.py`, `knowledge_chunk.py`, `llm_provider.py`, `sale_order.py`,
-`support_stage.py`, `support_ticket.py`, `whatsapp_template.py`, quick-reply JS, several test files,
-plus untracked `doc/audit_2026-08-10.md` and `tests/test_internal_record_leak.py`) — **still nothing
-applied to Kashyap's live server and nothing committed**, per the standing rule of asking first. `main`
-still at `a8e27e9` (cron transaction-abort fix, last real commit). Waiting on a task — no work started
-this cycle.
+**Updated:** 2026-08-17 (URGENT correction, newest) — Kashyap asked to "check the live chat widget for
+real." Real anonymous-guest browser testing (claude-in-chrome, logged out first — testing as
+Administrator doesn't exercise the real customer path since `_pways_ai_partner_is_internal` correctly
+skips internal users) sent a real >12-word message and it **never completed** — stuck in `processing`
+forever. **Found a severe regression in TODAY'S OWN H1 fix** (`ai_queue.py`'s `cr.savepoint()` wrapper),
+confirmed via a real traceback Kashyap pasted from his live log: `psycopg2.errors.
+InvalidSavepointSpecification` cascading into `InFailedSqlTransaction`, killing the whole cron job and
+silently rolling back the job's own "done" write.
+
+**Root cause**: `process_incoming_message`'s reply-delivery pipeline (`_set_livechat_typing` →
+`_flush_livechat_bus`, `ai_engine_delivery.py`) does a REAL `cr.commit()` almost immediately for every
+livechat message (pushes the typing indicator live) — a real commit ends the transaction a savepoint
+belongs to, so releasing the savepoint on normal exit crashes. **Systemic for every livechat message,
+not an edge case** — invisible to the 368-test suite only because `_flush_livechat_bus()` no-ops under
+`test_enable`. The 4 follow-up crons are NOT affected — their delivery path never touches the
+typing/commit pipeline.
+
+**Fixed**: dropped `cr.savepoint()`, replaced with a plain `self.env.cr.rollback()` in the except block
+(guarded by `test_enable`) — a rollback only discards uncommitted work, can't undo an already-committed
+typing-indicator flush, so it gives the same protection without the incompatibility. New tests in
+`tests/test_queue_locking.py` (`TestQueueProcessingDoesNotUseSavepoint`, 2 tests) — one structurally
+asserts `cr.savepoint()` is never called in this cron again, one confirms exception/retry handling still
+works without it. **Verifying on an isolated clone now** (`pways_ai_callcenter_test_savepointfix`)
+before asking Kashyap to restart again — correction to code from the same session, not yet a new commit.
+
+---
+
+**Updated:** 2026-08-17 (earlier) — Kashyap said "apply the fixes to my live server and commit."
+**Committed as `1f009e7`** — the whole 2026-08-10 batch (malformed-domain crash fix, 4 live-LLM
+behavioral bugs, the 3 HIGH/8 MEDIUM/5 LOW audit-fix-all pass, the quick-reply chip frontend fix), 36
+files, scoped correctly (deliberately excluded the unrelated icon rebrand and the still-untracked App
+Store page asset work — same separation this project always keeps). `py_compile` clean on every changed
+`.py` file, `tests/test_internal_record_leak.py` confirmed registered in `tests/__init__.py` before
+committing (killing his own foreground dev-server process was blocked by the permission classifier, so
+Kashyap restarted it himself). **Restarted (new pid 5961) and VERIFIED LIVE**: `HTTP 200` on
+`/web/login`, module `state='installed'`, `ai_callcenter_support_stage.active` column confirmed present
+(the one real schema change in this batch landed cleanly via the `-u` already baked into his launch
+command). **Pushed** — rebased onto the one remote commit (a trivial README tweak, no overlap) and pushed to
+`origin/main`; the fix-batch commit is now `2f7fc01` (was `1f009e7` locally before the rebase reordered
+it). `main`/`origin/main` both at `2f7fc01`. **This closes out the whole 2026-08-10 batch — committed,
+live, AND pushed, verified end to end.** No open threads on this work.
+
+**Still uncommitted, deliberately left out of this commit**: `.vscode/`, `COMPETITOR_INDEX.md`,
+`doc/index.html`, `static/description/{flow-banner.gif,img/,index.html,logo.jpg}` (App Store page work),
+`static/description/icon.png` (branding rebrand) — none of these are "fixes," ask before bundling any of
+them into a future commit.
+
+---
+
+**Updated:** 2026-08-17 (earlier, session start) — devclaude session started. AGENTS.md, odoo-tutor
+skill, and vault memory confirmed loaded. `/loop 30m` running (job `cb5adb34`).
 
 ---
 

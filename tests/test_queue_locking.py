@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+from unittest.mock import patch
+
 from odoo.tests import TransactionCase, tagged
 
 
@@ -77,3 +79,59 @@ class TestQueueLocking(TransactionCase):
         failed_jobs.action_retry()
         self.assertTrue(all(job.state == "pending" for job in failed_jobs))
         self.assertTrue(all(not job.error_message for job in failed_jobs))
+
+
+@tagged("post_install", "-at_install")
+class TestQueueProcessingDoesNotUseSavepoint(TransactionCase):
+    """REAL BUG, found live 2026-08-17: _cron_process_queue used to wrap
+    process_incoming_message() in `with self.env.cr.savepoint():`. That's incompatible
+    with process_incoming_message's own reply-delivery pipeline
+    (_set_livechat_typing -> _flush_livechat_bus), which does a REAL cr.commit()
+    almost immediately for every livechat message to push the typing indicator live.
+    A real commit ends the transaction the savepoint belongs to, so releasing the
+    savepoint on a normal exit crashed with InvalidSavepointSpecification, cascading
+    into InFailedSqlTransaction for the retry bookkeeping and the finally's own
+    commit() - silently rolling back the "done" write and leaving the job stuck in
+    'processing' forever. Invisible to the test suite because _flush_livechat_bus()
+    no-ops under test_enable, so this can only be guarded structurally: assert the
+    savepoint anti-pattern doesn't come back, and confirm exception handling still
+    works correctly without it.
+
+    ponytail: reproducing the actual commit-vs-savepoint crash needs a REAL
+    cr.commit() mid-processing, which TransactionCase forbids inside a test (same
+    documented limitation as the sibling FOR-UPDATE-SKIP-LOCKED test above) - verified
+    live instead, outside the test framework, via the real dev server + a real
+    livechat message (see the ledger entry for this fix).
+    """
+
+    def test_process_queue_never_opens_a_savepoint(self):
+        Queue = self.env["ai.callcenter.queue"].sudo()
+        Queue.create({"channel_type": "other", "body": "hello"})
+        real_savepoint = type(self.env.cr).savepoint
+
+        def guard(cr, *args, **kwargs):
+            self.fail(
+                "cr.savepoint() must not wrap process_incoming_message() - it is "
+                "incompatible with _flush_livechat_bus()'s real mid-flow commit."
+            )
+
+        type(self.env.cr).savepoint = guard
+        try:
+            Queue._cron_process_queue()
+        finally:
+            type(self.env.cr).savepoint = real_savepoint
+
+    def test_a_processing_exception_still_marks_the_job_failed_and_retries(self):
+        Queue = self.env["ai.callcenter.queue"].sudo()
+        job = Queue.create({"channel_type": "other", "body": "hello"})
+        with patch(
+            "odoo.addons.pways_ai_callcenter.models.ai_engine.AICallcenterEngine"
+            ".process_incoming_message",
+            side_effect=RuntimeError("boom"),
+        ), patch(
+            "odoo.addons.pways_ai_callcenter.models.ai_engine_failure.AICallcenterEngine"
+            "._fail_queue_job_with_handoff",
+        ):
+            Queue._cron_process_queue(max_retries=1)
+        self.assertEqual(job.state, "failed")
+        self.assertIn("boom", job.error_message)
