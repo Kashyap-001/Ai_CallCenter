@@ -49,7 +49,7 @@ class TestWhatsappTemplateLibrary(TransactionCase):
 
     def test_migration_creates_template_from_legacy_field(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_reengagement_template", "legacy_tpl")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_reengagement_template", "legacy_tpl")
         Template = self.env["ai.callcenter.whatsapp.template"].sudo()
         Template._migrate_legacy_reengagement_template()
         migrated = Template.search([("template_name", "=", "legacy_tpl")])
@@ -60,7 +60,7 @@ class TestWhatsappTemplateLibrary(TransactionCase):
         Template = self.env["ai.callcenter.whatsapp.template"].sudo()
         Template.create({"name": "Existing", "template_name": "existing_tpl", "language_code": "en"})
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_reengagement_template", "legacy_tpl")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_reengagement_template", "legacy_tpl")
         Template._migrate_legacy_reengagement_template()
         self.assertFalse(Template.search([("template_name", "=", "legacy_tpl")]))
 

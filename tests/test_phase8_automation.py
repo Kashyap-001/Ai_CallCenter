@@ -36,8 +36,8 @@ class TestEscalationServerAction(TransactionCase):
     def test_configured_action_runs_on_escalate(self):
         action = self._make_action()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.escalation_server_action_id", str(action.id))
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.escalation_server_action_id", "")
+        icp.set_param("kashyap_ai_callcenter.escalation_server_action_id", str(action.id))
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.escalation_server_action_id", "")
 
         conversation = self._conversation()
         conversation.action_escalate()
@@ -51,8 +51,8 @@ class TestEscalationServerAction(TransactionCase):
     def test_action_does_not_rerun_on_repeat_escalate(self):
         action = self._make_action()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.escalation_server_action_id", str(action.id))
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.escalation_server_action_id", "")
+        icp.set_param("kashyap_ai_callcenter.escalation_server_action_id", str(action.id))
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.escalation_server_action_id", "")
 
         conversation = self._conversation()
         conversation.action_escalate()
@@ -97,16 +97,16 @@ class TestPartnerRateLimit(TransactionCase):
         from unittest.mock import patch
 
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
-        icp.set_param("pways_ai_callcenter.rate_limit_per_minute", "1")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "False")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.rate_limit_per_minute", "0")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.rate_limit_per_minute", "1")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.enabled", "False")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.rate_limit_per_minute", "0")
 
         partner = self.env["res.partner"].create({
             "name": "Flood Test Customer", "phone": "+14155550900",
@@ -160,8 +160,8 @@ class TestScheduledFollowups(TransactionCase):
         })
         self._backdate_create_date("ai_callcenter_support_ticket", ticket.id, 5)
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
         with patch.object(
             type(self.env["ai.callcenter.whatsapp.api"]), "_request", return_value={}
         ):
@@ -201,8 +201,8 @@ class TestScheduledFollowups(TransactionCase):
         })
         self._backdate_create_date("crm_lead", lead.id, 5)
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
         with patch.object(
             type(self.env["ai.callcenter.whatsapp.api"]), "_request", return_value={}
         ):
@@ -286,12 +286,12 @@ class TestScheduledFollowups(TransactionCase):
         })
         self._backdate_create_date("sale_order", order.id, 5)
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
         with patch.object(
             type(self.env["ai.callcenter.whatsapp.api"]), "_request", return_value={}
         ):
-            self.env["sale.order"]._pways_ai_followup_unconfirmed_quotes()
+            self.env["sale.order"]._kashyap_ai_followup_unconfirmed_quotes()
         order.invalidate_recordset()
         self.assertTrue(order.ai_followup_sent)
         followup_msg = self.env["ai.callcenter.message"].search([
@@ -305,7 +305,7 @@ class TestScheduledFollowups(TransactionCase):
             "partner_id": conversation.partner_id.id,
             "ai_generated": True, "ai_conversation_id": conversation.id, "state": "sent",
         })
-        self.env["sale.order"]._pways_ai_followup_unconfirmed_quotes()
+        self.env["sale.order"]._kashyap_ai_followup_unconfirmed_quotes()
         order.invalidate_recordset()
         self.assertFalse(order.ai_followup_sent)
 
@@ -333,8 +333,8 @@ class TestAbandonedChatRecovery(TransactionCase):
     def setUp(self):
         super().setUp()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
 
     def test_abandoned_conversation_gets_recovery_message(self):
         conversation = self._conversation_with_ai_reply(minutes_ago=20)
@@ -421,15 +421,15 @@ class TestAutomationRules(TransactionCase):
 
     def test_process_incoming_message_escalates_via_matching_rule(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.confidence_threshold", "0")
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.confidence_threshold", "0")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.enabled", "False")
 
         self.env["ai.callcenter.automation.rule"].sudo().create({
             "name": "Escalate complaints", "intent_keys": "complaint", "action": "escalate",
@@ -492,15 +492,15 @@ class TestAutomationRules(TransactionCase):
         })
 
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.confidence_threshold", "0")
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.confidence_threshold", "0")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.enabled", "False")
 
         partner = self.env["res.partner"].create({
             "name": "Real Dispatch Pricing Customer", "phone": "+14155551300",

@@ -29,9 +29,9 @@ class TestPerChannelAiEnable(TransactionCase):
     def setUp(self):
         super().setUp()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.livechat_mode", "ai_only")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.livechat_mode", "ai_only")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.enabled", "False")
         self.livechat_channel = self.env["im_livechat.channel"].create({"name": "Test Widget"})
         self.operator = self.env["res.partner"].create({"name": "Operator"})
 
@@ -45,12 +45,12 @@ class TestPerChannelAiEnable(TransactionCase):
 
     def test_ai_enabled_by_default(self):
         channel = self._channel()
-        self.assertTrue(channel._pways_ai_should_handle_livechat())
+        self.assertTrue(channel._kashyap_ai_should_handle_livechat())
 
     def test_ai_disabled_per_widget(self):
         self.livechat_channel.ai_cc_enabled = False
         channel = self._channel()
-        self.assertFalse(channel._pways_ai_should_handle_livechat())
+        self.assertFalse(channel._kashyap_ai_should_handle_livechat())
 
 
 @tagged("post_install", "-at_install")
@@ -60,20 +60,20 @@ class TestBusinessHoursAiDisabled(TransactionCase):
     def setUp(self):
         super().setUp()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "False")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.business_hours_ai_disabled", "False")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.enabled", "False")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.business_hours_ai_disabled", "False")
         # Empty attendance_ids = always "outside hours" (deterministic, no time mocking needed).
         self.closed_calendar = self.env["resource.calendar"].create({
             "name": "Always Closed", "attendance_ids": [(5, 0, 0)],
         })
-        icp.set_param("pways_ai_callcenter.business_calendar_id", str(self.closed_calendar.id))
+        icp.set_param("kashyap_ai_callcenter.business_calendar_id", str(self.closed_calendar.id))
         self.partner = self.env["res.partner"].create({
             "name": "Off Hours Customer", "phone": "+14155550800",
         })
@@ -90,7 +90,7 @@ class TestBusinessHoursAiDisabled(TransactionCase):
 
     def test_llm_skipped_when_disabled_outside_hours(self):
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.business_hours_ai_disabled", "True"
+            "kashyap_ai_callcenter.business_hours_ai_disabled", "True"
         )
         mock_call = self._process("hello")
         mock_call.assert_not_called()

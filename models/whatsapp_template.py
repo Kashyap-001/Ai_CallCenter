@@ -63,7 +63,7 @@ class AICallcenterWhatsappTemplate(models.Model):
         if self.with_context(active_test=False).search_count([]):
             return
         icp = self.env["ir.config_parameter"].sudo()
-        legacy_name = icp.get_param("pways_ai_callcenter.whatsapp_reengagement_template", "")
+        legacy_name = icp.get_param("kashyap_ai_callcenter.whatsapp_reengagement_template", "")
         if not legacy_name:
             return
         self.create({

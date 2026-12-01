@@ -39,7 +39,7 @@ class TestQuickAnswerCategoryAndRichText(TransactionCase):
 class TestConfigurableTimeout(TransactionCase):
     def test_llm_timeout_in_config(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.llm_timeout", "45")
+        icp.set_param("kashyap_ai_callcenter.llm_timeout", "45")
         config = self.env["ai.callcenter.engine"]._get_config()
         self.assertEqual(config["llm_timeout"], 45)
 
@@ -95,15 +95,15 @@ class TestAnswerCache(TransactionCase):
 
     def test_engine_only_caches_general_question_none_action(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.answer_cache_enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.livechat_typing_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.answer_cache_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.livechat_typing_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test")
         partner = self.env["res.partner"].create({"name": "Cache Test Customer", "phone": "+15550001111"})
         engine = self.env["ai.callcenter.engine"].sudo()
 
@@ -151,7 +151,7 @@ class TestClosingAndOfflineMessages(TransactionCase):
 
     def test_closing_message_posted_on_resolve(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.closing_message", "Bye for now!")
+        icp.set_param("kashyap_ai_callcenter.closing_message", "Bye for now!")
         channel = self._create_channel()
         conversation = self.env["ai.callcenter.conversation"].create({
             "partner_id": self.customer.id, "channel_id": channel.id, "channel_type": "livechat",
@@ -167,7 +167,7 @@ class TestClosingAndOfflineMessages(TransactionCase):
         # empty string, so a blank closing_message would just fall back to the default
         # text - true disable needs the separate boolean toggle, not a blank string.
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.closing_message_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.closing_message_enabled", "False")
         channel = self._create_channel()
         conversation = self.env["ai.callcenter.conversation"].create({
             "partner_id": self.customer.id, "channel_id": channel.id, "channel_type": "livechat",
@@ -181,13 +181,13 @@ class TestClosingAndOfflineMessages(TransactionCase):
             "name": "Never Open", "attendance_ids": [],
         })
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.business_calendar_id", str(calendar.id))
-        icp.set_param("pways_ai_callcenter.offline_message", "We're offline right now.")
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.livechat_typing_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.business_calendar_id", str(calendar.id))
+        icp.set_param("kashyap_ai_callcenter.offline_message", "We're offline right now.")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.livechat_typing_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
         channel = self._create_channel()
         channel.write({"ai_cc_active": True})
         engine = self.env["ai.callcenter.engine"].sudo()
@@ -198,12 +198,12 @@ class TestClosingAndOfflineMessages(TransactionCase):
 
     def test_no_offline_notice_when_no_calendar_configured(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.business_calendar_id", "")
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.livechat_typing_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.business_calendar_id", "")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.livechat_typing_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
         channel = self._create_channel()
         channel.write({"ai_cc_active": True})
         engine = self.env["ai.callcenter.engine"].sudo()

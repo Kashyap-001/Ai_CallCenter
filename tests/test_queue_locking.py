@@ -125,11 +125,11 @@ class TestQueueProcessingDoesNotUseSavepoint(TransactionCase):
         Queue = self.env["ai.callcenter.queue"].sudo()
         job = Queue.create({"channel_type": "other", "body": "hello"})
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine.AICallcenterEngine"
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine.AICallcenterEngine"
             ".process_incoming_message",
             side_effect=RuntimeError("boom"),
         ), patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_failure.AICallcenterEngine"
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_failure.AICallcenterEngine"
             "._fail_queue_job_with_handoff",
         ):
             Queue._cron_process_queue(max_retries=1)

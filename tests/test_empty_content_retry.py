@@ -37,9 +37,9 @@ class TestEmptyContentRetry(TransactionCase):
 
     def _run(self, responses):
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=responses,
-        ), patch("odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.sleep"):
+        ), patch("odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.sleep"):
             return self.engine._openai_compatible_chat(
                 "http://fake-endpoint", {}, "fake-model",
                 "system prompt", [{"role": "user", "content": "hi"}],
@@ -68,9 +68,9 @@ class TestResponseFormatFallback(TransactionCase):
 
     def _run(self, responses, extra_payload=None):
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=responses,
-        ), patch("odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.sleep"):
+        ), patch("odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.sleep"):
             return self.engine._openai_compatible_chat(
                 "http://fake-endpoint", {}, "fake-model",
                 "system prompt", [{"role": "user", "content": "hi"}],
@@ -102,9 +102,9 @@ class TestTimeoutRetry(TransactionCase):
 
     def _run(self, responses):
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=responses,
-        ), patch("odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.sleep"):
+        ), patch("odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.sleep"):
             return self.engine._openai_compatible_chat(
                 "http://fake-endpoint", {}, "fake-model",
                 "system prompt", [{"role": "user", "content": "hi"}],
@@ -133,9 +133,9 @@ class TestServerErrorRetry(TransactionCase):
 
     def _run(self, responses):
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=responses,
-        ), patch("odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.sleep"):
+        ), patch("odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.sleep"):
             return self.engine._openai_compatible_chat(
                 "http://fake-endpoint", {}, "fake-model",
                 "system prompt", [{"role": "user", "content": "hi"}],
@@ -167,12 +167,12 @@ class TestLLMCallDeadline(TransactionCase):
         # guard, then once inside the retry loop - make that third call already past the
         # deadline so it gives up after the single failed attempt instead of retrying.
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=[_status_response(500)],
         ) as mock_post, patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.sleep",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.sleep",
         ), patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.monotonic",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.monotonic",
             side_effect=[0, 1, 100],
         ):
             with self.assertRaises(requests.exceptions.RequestException):
@@ -195,12 +195,12 @@ class TestLLMCallDeadline(TransactionCase):
             }}]
         }
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=[tool_call_response],
         ) as mock_post, patch.object(
             type(self.engine), "_execute_tool_call", return_value="tool result",
         ), patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.monotonic",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.monotonic",
             side_effect=[0, 1, 100],
         ):
             with self.assertRaises(requests.exceptions.RequestException):
@@ -217,7 +217,7 @@ class TestLLMCallDeadline(TransactionCase):
         """2026-08-10 audit, M3: the turn-cap-hit "ask once more without tools" call was
         previously unconditional even past the deadline - one more full-timeout round
         trip on top of an already-blown budget."""
-        from odoo.addons.pways_ai_callcenter.models.ai_engine_llm import MAX_TOOL_TURNS
+        from odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm import MAX_TOOL_TURNS
         tool_call_response = _openai_response(None)
         tool_call_response.json.return_value = {
             "choices": [{"message": {
@@ -232,12 +232,12 @@ class TestLLMCallDeadline(TransactionCase):
         # forced-call check (past deadline) - MAX_TOOL_TURNS turns + 1 initial + 1 final.
         monotonic_values = [0] + list(range(1, MAX_TOOL_TURNS + 1)) + [100]
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=[tool_call_response] * MAX_TOOL_TURNS,
         ) as mock_post, patch.object(
             type(self.engine), "_execute_tool_call", return_value="tool result",
         ), patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.monotonic",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.monotonic",
             side_effect=monotonic_values,
         ):
             with self.assertRaises(requests.exceptions.RequestException):
@@ -281,10 +281,10 @@ class TestAnthropicDeadlineAndRetry(TransactionCase):
         empty_response = _anthropic_response([{"type": "text", "text": ""}])
         real_response = _anthropic_response([{"type": "text", "text": '{"reply": "ok"}'}])
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=[empty_response, real_response],
         ) as mock_post, patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.sleep",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.sleep",
         ):
             raw_text = self.engine._call_anthropic(
                 self.config, "system prompt", [{"role": "user", "content": "hi"}],
@@ -300,12 +300,12 @@ class TestAnthropicDeadlineAndRetry(TransactionCase):
         # the pre-existing _openai_compatible_chat behavior this mirrors.
         error_response = _anthropic_error_response(500)
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=[error_response],
         ) as mock_post, patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.sleep",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.sleep",
         ), patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.monotonic",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.monotonic",
             side_effect=[0, 1, 100],
         ):
             with self.assertRaises(requests.exceptions.RequestException):
@@ -320,12 +320,12 @@ class TestAnthropicDeadlineAndRetry(TransactionCase):
             "input": {"data_source": "x", "query": ""},
         }
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=[_anthropic_response([tool_use_block])],
         ) as mock_post, patch.object(
             type(self.engine), "_execute_tool_call", return_value="tool result",
         ), patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.monotonic",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.monotonic",
             side_effect=[0, 1, 100],
         ):
             with self.assertRaises(requests.exceptions.RequestException):
@@ -335,19 +335,19 @@ class TestAnthropicDeadlineAndRetry(TransactionCase):
         self.assertEqual(mock_post.call_count, 1)
 
     def test_forced_final_call_is_skipped_once_past_deadline(self):
-        from odoo.addons.pways_ai_callcenter.models.ai_engine_llm import MAX_TOOL_TURNS
+        from odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm import MAX_TOOL_TURNS
         tool_use_block = {
             "type": "tool_use", "id": "toolu_1", "name": "search_customer_data",
             "input": {"data_source": "x", "query": ""},
         }
         monotonic_values = [0] + list(range(1, MAX_TOOL_TURNS + 1)) + [100]
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=[_anthropic_response([tool_use_block])] * MAX_TOOL_TURNS,
         ) as mock_post, patch.object(
             type(self.engine), "_execute_tool_call", return_value="tool result",
         ), patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.time.monotonic",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.time.monotonic",
             side_effect=monotonic_values,
         ):
             with self.assertRaises(requests.exceptions.RequestException):

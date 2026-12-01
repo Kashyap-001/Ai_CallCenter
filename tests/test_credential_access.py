@@ -17,11 +17,11 @@ class TestCredentialReadAccess(TransactionCase):
         super().setUpClass()
         cls.plain_ai_user = cls.env["res.users"].create({
             "name": "Plain AI Call Center User", "login": "plain_ai_cc_credential_test",
-            "group_ids": [(6, 0, [cls.env.ref("pways_ai_callcenter.group_ai_callcenter_user").id])],
+            "group_ids": [(6, 0, [cls.env.ref("kashyap_ai_callcenter.group_ai_callcenter_user").id])],
         })
         cls.manager_user = cls.env["res.users"].create({
             "name": "AI Call Center Manager", "login": "manager_ai_cc_credential_test",
-            "group_ids": [(6, 0, [cls.env.ref("pways_ai_callcenter.group_ai_callcenter_manager").id])],
+            "group_ids": [(6, 0, [cls.env.ref("kashyap_ai_callcenter.group_ai_callcenter_manager").id])],
         })
         cls.provider = cls.env["ai.callcenter.llm.provider"].sudo().create({
             "name": "Credential Test Provider", "provider": "openai", "api_key": "sk-secret-value",

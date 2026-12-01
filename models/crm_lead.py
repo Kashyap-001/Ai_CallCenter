@@ -85,6 +85,6 @@ class CrmLead(models.Model):
                 if not odoo_config["test_enable"]:
                     self.env.cr.commit()
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(CrmLead)

@@ -47,7 +47,7 @@ class TestChatbotHandoff(TransactionCase):
 
     def test_handoff_success_activates_ai_mode(self):
         channel = self._create_channel()
-        channel._pways_forward_ai_assistant(self.step)
+        channel._kashyap_forward_ai_assistant(self.step)
         self.assertTrue(channel.ai_cc_active)
         self.assertFalse(channel.chatbot_current_step_id)
 
@@ -59,7 +59,7 @@ class TestChatbotHandoff(TransactionCase):
         ):
             # Must not raise - this is the real bug: an unhandled exception here used to
             # surface as a bare JSON-RPC error with nothing logged.
-            channel._pways_forward_ai_assistant(self.step)
+            channel._kashyap_forward_ai_assistant(self.step)
 
         failure = self.env["ai.callcenter.failure.log"].search([
             ("channel_id", "=", channel.id),

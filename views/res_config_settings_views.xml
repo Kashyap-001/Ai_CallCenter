@@ -6,7 +6,7 @@
         <field name="inherit_id" ref="base.res_config_settings_view_form"/>
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
-                <app string="AI Call Center" name="pways_ai_callcenter" groups="pways_ai_callcenter.group_ai_callcenter_manager">
+                <app string="AI Call Center" name="kashyap_ai_callcenter" groups="kashyap_ai_callcenter.group_ai_callcenter_manager">
                     <block title="AI Agent" name="ai_callcenter_agent_settings">
                         <setting string="Enable AI Call Center"
                                  help="Master switch for the AI agent on WhatsApp and Live Chat.">
@@ -328,7 +328,7 @@
                                  help="Configure Meta WhatsApp Cloud API credentials and webhook.">
                             <field name="ai_cc_whatsapp_enabled"/>
                             <div class="text-muted mt8">
-                                Webhook URL: <code>/pways/ai_callcenter/whatsapp/webhook</code>
+                                Webhook URL: <code>/kashyap/ai_callcenter/whatsapp/webhook</code>
                             </div>
                         </setting>
                         <setting string="WhatsApp Credentials" invisible="not ai_cc_whatsapp_enabled">

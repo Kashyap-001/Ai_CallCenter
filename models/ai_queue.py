@@ -202,7 +202,7 @@ class AICallcenterQueue(models.Model):
 
     def action_retry(self):
         self.write({"state": "pending", "error_message": False})
-        cron = self.env.ref("pways_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
+        cron = self.env.ref("kashyap_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
         if cron:
             cron._trigger()
 

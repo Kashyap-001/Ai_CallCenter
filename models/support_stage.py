@@ -36,6 +36,6 @@ class AICallcenterSupportStage(models.Model):
         help="Uncheck to hide this stage from selection lists without deleting it.",
     )
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(AICallcenterSupportStage)

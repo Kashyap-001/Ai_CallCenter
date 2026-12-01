@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Structured logging helpers for PWays AI Call Center."""
+"""Structured logging helpers for Kashyap AI Call Center."""
 import functools
 import inspect
 import logging
@@ -26,7 +26,7 @@ _SKIP_METHODS = frozenset({
     "env",
 })
 
-_LOGGED_FLAG = "_pways_method_logged"
+_LOGGED_FLAG = "_kashyap_method_logged"
 
 
 def _format_args(args, kwargs):
@@ -60,19 +60,19 @@ def log_method(func):
     def wrapper(*args, **kwargs):
         arg_summary = _format_args(args, kwargs)
         logger.info(
-            "pways_ai_callcenter | %s | start%s",
+            "kashyap_ai_callcenter | %s | start%s",
             qualname,
             f" | {arg_summary}" if arg_summary else "",
         )
         try:
             result = func(*args, **kwargs)
-            logger.info("pways_ai_callcenter | %s | done", qualname)
+            logger.info("kashyap_ai_callcenter | %s | done", qualname)
             return result
         except Exception:
-            logger.exception("pways_ai_callcenter | %s | error", qualname)
+            logger.exception("kashyap_ai_callcenter | %s | error", qualname)
             raise
 
-    wrapper._pways_method_logged = True
+    wrapper._kashyap_method_logged = True
     return wrapper
 
 

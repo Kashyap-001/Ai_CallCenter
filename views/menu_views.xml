@@ -1,73 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <menuitem id="menu_ai_callcenter_root" name="AI Call Center" sequence="85"
-              web_icon="pways_ai_callcenter,static/description/icon.png"
-              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+              web_icon="kashyap_ai_callcenter,static/description/icon.png"
+              groups="kashyap_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_ai_conversation" name="Conversations" parent="menu_ai_callcenter_root"
               action="action_ai_conversation" sequence="10"
-              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_ai_conversation_escalated_queue" name="Escalated Queue" parent="menu_ai_callcenter_root"
               action="action_ai_conversation_escalated_queue" sequence="11"
-              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_failure_logs" name="Failure Logs" parent="menu_ai_callcenter_root"
-              action="action_failure_log" sequence="18" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              action="action_failure_log" sequence="18" groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_ai_queue" name="Message Queue" parent="menu_ai_callcenter_root"
               action="action_ai_queue" sequence="15"
-              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_user"/>
     <menuitem id="menu_ai_queue_failed" name="Failed Jobs" parent="menu_ai_callcenter_root"
               action="action_ai_queue_failed" sequence="16"
-              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_ai_generated_quotations" name="AI Quotations" parent="menu_ai_callcenter_root"
               action="view_ai_generated_quotations_tree" sequence="20"
-              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_ai_generated_tickets" name="AI Tickets" parent="menu_ai_callcenter_root"
               action="action_ai_generated_tickets" sequence="30"
-              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_support_tickets" name="Support Tickets" parent="menu_ai_callcenter_root"
               action="action_support_ticket" sequence="35"
-              groups="pways_ai_callcenter.group_ai_callcenter_user"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_user"/>
 
     <menuitem id="menu_ai_test_wizard" name="Test the AI Agent" parent="menu_ai_callcenter_root"
               action="action_ai_test_wizard" sequence="40"
-              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
 
     <menuitem id="menu_ai_callcenter_config" name="Configuration" parent="menu_ai_callcenter_root" sequence="90"
-              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_support_teams" name="Support Teams" parent="menu_ai_callcenter_config"
-              action="action_support_team" sequence="5" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              action="action_support_team" sequence="5" groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_support_categories" name="Ticket Categories" parent="menu_ai_callcenter_config"
-              action="action_support_category" sequence="6" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              action="action_support_category" sequence="6" groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_llm_providers" name="LLM Providers" parent="menu_ai_callcenter_config"
-              action="action_llm_provider" sequence="7" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              action="action_llm_provider" sequence="7" groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_quick_answers" name="Quick Answers" parent="menu_ai_callcenter_config"
-              action="action_quick_answer" sequence="9" groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              action="action_quick_answer" sequence="9" groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_sync_canned_responses" name="Sync Canned Responses" parent="menu_ai_callcenter_config"
               action="action_sync_canned_responses" sequence="9"
-              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_knowledge_documents" name="Knowledge Documents" parent="menu_ai_callcenter_config"
               action="action_knowledge_document" sequence="8"
-              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_knowledge_qa_import_wizard" name="Bulk Import Q&amp;A (CSV)" parent="menu_ai_callcenter_config"
               action="action_knowledge_qa_import_wizard" sequence="8"
-              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_data_access" name="AI Data Access" parent="menu_ai_callcenter_config"
               action="action_data_access" sequence="7"
-              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_automation_rule" name="Automation Rules" parent="menu_ai_callcenter_config"
               action="action_automation_rule" sequence="12"
-              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_webhook" name="Webhooks" parent="menu_ai_callcenter_config"
               action="action_webhook" sequence="13"
-              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_whatsapp_template" name="WhatsApp Templates" parent="menu_ai_callcenter_config"
               action="action_whatsapp_template" sequence="11"
-              groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+              groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
     <menuitem id="menu_ai_callcenter_settings" name="Settings" parent="menu_ai_callcenter_config"
               action="base_setup.action_general_configuration" sequence="10"/>
 </odoo>

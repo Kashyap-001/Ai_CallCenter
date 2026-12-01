@@ -93,12 +93,12 @@
         </record>
 
         <record id="default_param_chatbot_script" model="ir.config_parameter">
-            <field name="key">pways_ai_callcenter.chatbot_script_id</field>
+            <field name="key">kashyap_ai_callcenter.chatbot_script_id</field>
             <field name="value" eval="str(ref('chatbot_script_ai_callcenter_welcome'))"/>
         </record>
 
         <record id="default_param_livechat_mode" model="ir.config_parameter">
-            <field name="key">pways_ai_callcenter.livechat_mode</field>
+            <field name="key">kashyap_ai_callcenter.livechat_mode</field>
             <field name="value">hybrid_chatbot</field>
         </record>
 

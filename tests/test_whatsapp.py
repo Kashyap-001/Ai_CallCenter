@@ -25,20 +25,20 @@ def _text_message_payload(phone, body, contact_name=None, wamid=None):
 
 @tagged("post_install", "-at_install")
 class TestWhatsappWebhook(HttpCase):
-    """Covers the public /pways/ai_callcenter/whatsapp/webhook route end to end."""
+    """Covers the public /kashyap/ai_callcenter/whatsapp/webhook route end to end."""
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_verify_token", "secret-verify-token")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_verify_token", "secret-verify-token")
         # Explicit, not ambient - this is a shared dev DB, don't rely on whatever these
         # happen to be set to from real testing elsewhere in the same DB.
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
 
     def _webhook_url(self):
-        return "/pways/ai_callcenter/whatsapp/webhook"
+        return "/kashyap/ai_callcenter/whatsapp/webhook"
 
     def test_verify_webhook_returns_challenge_when_token_matches(self):
         response = self.url_open(
@@ -112,7 +112,7 @@ class TestWhatsappWebhook(HttpCase):
         # assertLogs did not reliably capture records from that path in this environment
         # (same class of surprise already hit once tonight with a different test).
         with patch(
-            "odoo.addons.pways_ai_callcenter.controllers.whatsapp_webhook._logger"
+            "odoo.addons.kashyap_ai_callcenter.controllers.whatsapp_webhook._logger"
         ) as mock_logger:
             response = self.url_open(
                 self._webhook_url(),
@@ -132,7 +132,7 @@ class TestWhatsappWebhook(HttpCase):
         messages (via a mock, since the real parsing code is already defensive enough
         that no naturally-malformed payload raises) and confirms the second, unrelated
         message still gets enqueued."""
-        from odoo.addons.pways_ai_callcenter.controllers.whatsapp_webhook import (
+        from odoo.addons.kashyap_ai_callcenter.controllers.whatsapp_webhook import (
             AICallcenterWhatsappWebhook,
         )
         before = self.env["ai.callcenter.queue"].sudo().search_count([("channel_type", "=", "whatsapp")])
@@ -190,8 +190,8 @@ class TestWhatsappWebhook(HttpCase):
 
     def test_signature_verification_rejects_bad_signature_when_secret_configured(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_app_secret", "test-app-secret")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.whatsapp_app_secret", "")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_app_secret", "test-app-secret")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.whatsapp_app_secret", "")
         payload = _text_message_payload("14155550600", "Should be rejected")
         response = self.url_open(
             self._webhook_url(),
@@ -209,8 +209,8 @@ class TestWhatsappWebhook(HttpCase):
 
     def test_no_queue_job_when_ai_disabled(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "False")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.enabled", "False")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.enabled", "True")
         payload = _text_message_payload("14155550800", "Should not be queued - AI off")
         response = self.url_open(
             self._webhook_url(),
@@ -225,8 +225,8 @@ class TestWhatsappWebhook(HttpCase):
 
     def test_no_queue_job_when_whatsapp_channel_disabled(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "False")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "False")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.whatsapp_enabled", "True")
         payload = _text_message_payload("14155550900", "Should not be queued - WA off")
         response = self.url_open(
             self._webhook_url(),
@@ -241,8 +241,8 @@ class TestWhatsappWebhook(HttpCase):
 
     def test_signature_verification_accepts_correct_signature(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_app_secret", "test-app-secret")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.whatsapp_app_secret", "")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_app_secret", "test-app-secret")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.whatsapp_app_secret", "")
         payload = _text_message_payload("14155550700", "Should be accepted")
         body = json.dumps(payload).encode("utf-8")
         signature = "sha256=" + hmac.new(b"test-app-secret", body, hashlib.sha256).hexdigest()
@@ -266,9 +266,9 @@ class TestWhatsappDelivery(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
         cls.partner = cls.env["res.partner"].create({"name": "WA Customer", "phone": "+14155550400"})
         cls.engine = cls.env["ai.callcenter.engine"]
 
@@ -311,7 +311,7 @@ class TestWhatsappDelivery(TransactionCase):
 
     def test_outside_window_without_template_escalates_and_does_not_call_api(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_reengagement_template", "")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_reengagement_template", "")
         old_timestamp = fields.Datetime.subtract(fields.Datetime.now(), hours=25)
         conversation = self._conversation(old_timestamp)
         config = self.engine._get_config()
@@ -343,9 +343,9 @@ class TestFollowupReminderWhatsappWindow(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
         cls.partner = cls.env["res.partner"].create({"name": "Followup WA Customer", "phone": "+14155550500"})
         cls.engine = cls.env["ai.callcenter.engine"]
 
@@ -383,7 +383,7 @@ class TestFollowupReminderWhatsappWindow(TransactionCase):
 
     def test_outside_window_without_template_does_not_falsely_report_success(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_reengagement_template", "")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_reengagement_template", "")
         old_timestamp = fields.Datetime.subtract(fields.Datetime.now(), days=3)
         conversation = self._conversation(old_timestamp)
         with patch.object(

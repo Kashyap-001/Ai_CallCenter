@@ -7,7 +7,7 @@ Quotations** or **Helpdesk Tickets**.
 ## What's inside
 
 ```
-pways_ai_callcenter/
+kashyap_ai_callcenter/
 ├── models/
 │   ├── res_config_settings.py   Settings: provider, API key, model, prompt, thresholds
 │   ├── ai_conversation.py       ai.callcenter.conversation / ai.callcenter.message logs
@@ -44,7 +44,7 @@ just register it in the `dispatch` dict inside `_call_llm`.
 
 - Odoo 19 **Community** — no Enterprise apps required. WhatsApp is a direct
   integration with Meta's WhatsApp Cloud API (`models/whatsapp_api.py` +
-  the `/pways/ai_callcenter/whatsapp/webhook` controller), not Odoo's
+  the `/kashyap/ai_callcenter/whatsapp/webhook` controller), not Odoo's
   native Enterprise `whatsapp` app. Support tickets use this module's own
   `ai.callcenter.support.ticket`/`.team`/`.stage` models, not Odoo Helpdesk.
 - Apps: `base`, `mail`, `im_livechat`, `crm`, `sale_management`.
@@ -54,8 +54,8 @@ just register it in the `dispatch` dict inside `_call_llm`.
 
 ## Installation
 
-1. Copy the `pways_ai_callcenter` folder into your custom addons path.
-2. Update the apps list and install **PWays AI Call Center**.
+1. Copy the `kashyap_ai_callcenter` folder into your custom addons path.
+2. Update the apps list and install **Kashyap AI Call Center**.
 3. Go to **Settings > AI Call Center** (or the app's own **Configuration >
    Settings** menu) and set:
    - Enable AI Call Center

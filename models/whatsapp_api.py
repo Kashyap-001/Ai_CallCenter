@@ -19,14 +19,14 @@ class AICallcenterWhatsappApi(models.AbstractModel):
     def _get_config(self):
         icp = self.env["ir.config_parameter"].sudo()
         return {
-            "enabled": icp.get_param("pways_ai_callcenter.whatsapp_enabled", "False") == "True",
+            "enabled": icp.get_param("kashyap_ai_callcenter.whatsapp_enabled", "False") == "True",
             "api_url": icp.get_param(
-                "pways_ai_callcenter.whatsapp_api_url",
+                "kashyap_ai_callcenter.whatsapp_api_url",
                 "https://graph.facebook.com/v21.0",
             ),
-            "phone_number_id": icp.get_param("pways_ai_callcenter.whatsapp_phone_number_id", ""),
-            "access_token": icp.get_param("pways_ai_callcenter.whatsapp_access_token", ""),
-            "verify_token": icp.get_param("pways_ai_callcenter.whatsapp_verify_token", ""),
+            "phone_number_id": icp.get_param("kashyap_ai_callcenter.whatsapp_phone_number_id", ""),
+            "access_token": icp.get_param("kashyap_ai_callcenter.whatsapp_access_token", ""),
+            "verify_token": icp.get_param("kashyap_ai_callcenter.whatsapp_verify_token", ""),
         }
 
     @api.model
@@ -153,6 +153,6 @@ class AICallcenterWhatsappApi(models.AbstractModel):
         except urllib.error.URLError as exc:
             raise UserError(_("Could not reach WhatsApp API: %s", exc.reason)) from exc
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(AICallcenterWhatsappApi)

@@ -44,7 +44,7 @@
                     </group>
                     <div class="text-muted">
                         Each event POSTs a JSON body to the URL above. When a secret is set, the
-                        request includes an <code>X-PWays-Signature</code> header
+                        request includes an <code>X-Kashyap-Signature</code> header
                         (HMAC-SHA256 of the raw body) so you can verify it came from this system.
                         Best-effort delivery only — no retry queue.
                     </div>

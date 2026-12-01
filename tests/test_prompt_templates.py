@@ -22,7 +22,7 @@ class TestPromptTemplates(TransactionCase):
         self.assertIn("technical support", settings.ai_cc_system_prompt.lower())
 
     def test_apply_generic_template_matches_default(self):
-        from odoo.addons.pways_ai_callcenter.models.res_config_settings import (
+        from odoo.addons.kashyap_ai_callcenter.models.res_config_settings import (
             DEFAULT_SYSTEM_PROMPT,
         )
         settings = self.env["res.config.settings"].create({

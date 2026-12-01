@@ -31,7 +31,7 @@ class TestLlmProvider(TransactionCase):
 
         icp = self.env["ir.config_parameter"].sudo()
         self.assertEqual(
-            icp.get_param("pways_ai_callcenter.active_llm_provider_id"), str(provider_b.id)
+            icp.get_param("kashyap_ai_callcenter.active_llm_provider_id"), str(provider_b.id)
         )
 
     def test_activating_via_action_set_active_deactivates_sibling(self):
@@ -66,10 +66,10 @@ class TestLlmProvider(TransactionCase):
         Provider.with_context(active_test=False).search([]).unlink()
 
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.provider", "openai")
-        icp.set_param("pways_ai_callcenter.api_key", "legacy-test-key")
-        icp.set_param("pways_ai_callcenter.model", "gpt-4.1-legacy")
-        icp.set_param("pways_ai_callcenter.api_endpoint", "https://legacy.example/v1")
+        icp.set_param("kashyap_ai_callcenter.provider", "openai")
+        icp.set_param("kashyap_ai_callcenter.api_key", "legacy-test-key")
+        icp.set_param("kashyap_ai_callcenter.model", "gpt-4.1-legacy")
+        icp.set_param("kashyap_ai_callcenter.api_endpoint", "https://legacy.example/v1")
 
         Provider._migrate_legacy_config()
 

@@ -27,10 +27,10 @@ class TestChannelPersona(TransactionCase):
     def setUp(self):
         super().setUp()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.livechat_persona", "Be extra casual and use emoji.")
-        icp.set_param("pways_ai_callcenter.whatsapp_persona", "Keep replies short, formal tone.")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.livechat_persona", "")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.whatsapp_persona", "")
+        icp.set_param("kashyap_ai_callcenter.livechat_persona", "Be extra casual and use emoji.")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_persona", "Keep replies short, formal tone.")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.livechat_persona", "")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.whatsapp_persona", "")
 
     def test_livechat_persona_included_for_livechat_channel(self):
         engine = self.env["ai.callcenter.engine"]
@@ -61,7 +61,7 @@ class TestDailyBudget(TransactionCase):
     def setUp(self):
         super().setUp()
         icp = self.env["ir.config_parameter"].sudo()
-        self.today_key = f"pways_ai_callcenter.api_calls_{fields.Datetime.now().strftime('%Y%m%d')}"
+        self.today_key = f"kashyap_ai_callcenter.api_calls_{fields.Datetime.now().strftime('%Y%m%d')}"
         self.addCleanup(icp.set_param, self.today_key, "0")
 
     def test_unlimited_by_default(self):
@@ -85,16 +85,16 @@ class TestDailyBudget(TransactionCase):
 
     def test_budget_exceeded_skips_llm_and_escalates(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
-        icp.set_param("pways_ai_callcenter.daily_api_call_limit", "1")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "False")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.daily_api_call_limit", "0")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.daily_api_call_limit", "1")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.enabled", "False")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.daily_api_call_limit", "0")
 
         partner = self.env["res.partner"].create({
             "name": "Budget Test Customer", "phone": "+14155550600",
@@ -125,8 +125,8 @@ class TestHandoffSummary(TransactionCase):
     def setUp(self):
         super().setUp()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.handoff_summary_enabled", "True")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.handoff_summary_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.handoff_summary_enabled", "True")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.handoff_summary_enabled", "False")
         self.partner = self.env["res.partner"].create({"name": "Summary Test Customer"})
         self.conversation = self.env["ai.callcenter.conversation"].sudo().create({
             "partner_id": self.partner.id, "channel_type": "livechat",
@@ -148,7 +148,7 @@ class TestHandoffSummary(TransactionCase):
 
     def test_no_summary_when_disabled(self):
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.handoff_summary_enabled", "False"
+            "kashyap_ai_callcenter.handoff_summary_enabled", "False"
         )
         engine = self.env["ai.callcenter.engine"]
         with patch.object(type(engine), "_call_llm") as mock_call:
@@ -185,17 +185,17 @@ class TestSustainedSentimentEscalation(TransactionCase):
     def setUp(self):
         super().setUp()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.confidence_threshold", "0")
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
-        icp.set_param("pways_ai_callcenter.sustained_negative_turns", "2")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.enabled", "False")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.sustained_negative_turns", "0")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.confidence_threshold", "0")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.sustained_negative_turns", "2")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.enabled", "False")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.sustained_negative_turns", "0")
         self.partner = self.env["res.partner"].create({
             "name": "Sentiment Test Customer", "phone": "+14155550700",
         })
@@ -229,7 +229,7 @@ class TestSustainedSentimentEscalation(TransactionCase):
 
     def test_disabled_by_default_zero(self):
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.sustained_negative_turns", "0"
+            "kashyap_ai_callcenter.sustained_negative_turns", "0"
         )
         self._process("this is bad", "negative")
         self._process("still bad", "negative")
@@ -302,22 +302,22 @@ class TestBotPartnerIdentity(TransactionCase):
     def setUp(self):
         super().setUp()
         icp = self.env["ir.config_parameter"].sudo()
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.bot_partner_id", "")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.bot_partner_id", "")
 
     def test_falls_back_to_operator_when_unconfigured(self):
-        self.assertEqual(self.channel._pways_ai_author_partner(), self.operator)
+        self.assertEqual(self.channel._kashyap_ai_author_partner(), self.operator)
 
     def test_uses_configured_bot_partner_when_set(self):
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.bot_partner_id", str(self.bot_partner.id)
+            "kashyap_ai_callcenter.bot_partner_id", str(self.bot_partner.id)
         )
-        self.assertEqual(self.channel._pways_ai_author_partner(), self.bot_partner)
+        self.assertEqual(self.channel._kashyap_ai_author_partner(), self.bot_partner)
 
     def test_configured_bot_partner_recognized_as_bot_author(self):
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.bot_partner_id", str(self.bot_partner.id)
+            "kashyap_ai_callcenter.bot_partner_id", str(self.bot_partner.id)
         )
-        self.assertTrue(self.channel._pways_ai_is_bot_author(self.bot_partner))
+        self.assertTrue(self.channel._kashyap_ai_is_bot_author(self.bot_partner))
 
     def test_operator_still_recognized_as_bot_author_when_unconfigured(self):
-        self.assertTrue(self.channel._pways_ai_is_bot_author(self.operator))
+        self.assertTrue(self.channel._kashyap_ai_is_bot_author(self.operator))

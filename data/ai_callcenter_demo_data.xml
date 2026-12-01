@@ -42,11 +42,11 @@
 
     <!-- AI disabled by default in demo — use Test the AI Agent wizard or enable in Settings -->
     <record id="demo_config_ai_disabled" model="ir.config_parameter">
-        <field name="key">pways_ai_callcenter.enabled</field>
+        <field name="key">kashyap_ai_callcenter.enabled</field>
         <field name="value">False</field>
     </record>
     <record id="demo_config_support_team" model="ir.config_parameter">
-        <field name="key">pways_ai_callcenter.support_team_id</field>
+        <field name="key">kashyap_ai_callcenter.support_team_id</field>
         <field name="value" eval="str(ref('support_team_default'))"/>
     </record>
 

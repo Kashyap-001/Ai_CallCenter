@@ -17,7 +17,7 @@ class TestFailureHandoff(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
         cls.operator_user = cls.env.ref("base.user_admin")
         cls.livechat_channel = cls.env["im_livechat.channel"].create({
             "name": "Failure Handoff Test Channel",
@@ -92,8 +92,8 @@ class TestFailureHandoff(TransactionCase):
         - a WhatsApp customer hitting this same inner failure got no fallback message
         and the conversation was never marked escalated, unlike the livechat case above."""
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
         wa_customer = self.env["res.partner"].create({
             "name": "WA Failure Handoff Customer", "phone": "+14155550600",
         })

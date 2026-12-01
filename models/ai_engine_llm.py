@@ -10,12 +10,12 @@ import requests
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
-from odoo.addons.pways_ai_callcenter.models.engine_constants import (
+from odoo.addons.kashyap_ai_callcenter.models.engine_constants import (
     ANTHROPIC_API_URL,
     ANTHROPIC_VERSION,
     OPENCODE_ZEN_API_URL,
 )
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 _logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ class AICallcenterEngine(models.AbstractModel):
         limit = int(config.get("daily_api_call_limit") or 0)
         if limit <= 0:
             return False
-        key = f"pways_ai_callcenter.api_calls_{fields.Datetime.now().strftime('%Y%m%d')}"
+        key = f"kashyap_ai_callcenter.api_calls_{fields.Datetime.now().strftime('%Y%m%d')}"
         self.env.cr.execute(
             """
             INSERT INTO ir_config_parameter (key, value)
@@ -57,7 +57,7 @@ class AICallcenterEngine(models.AbstractModel):
         if limit <= 0:
             return False
         minute_bucket = fields.Datetime.now().strftime("%Y%m%d%H%M")
-        key = f"pways_ai_callcenter.rate_{partner.id}_{minute_bucket}"
+        key = f"kashyap_ai_callcenter.rate_{partner.id}_{minute_bucket}"
         self.env.cr.execute(
             """
             INSERT INTO ir_config_parameter (key, value)

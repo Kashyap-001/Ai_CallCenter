@@ -68,7 +68,7 @@ class AICallcenterLlmProvider(models.Model):
     openrouter_site_url = fields.Char(string="OpenRouter Site URL (optional)")
     openrouter_app_name = fields.Char(
         string="OpenRouter App Name (optional)",
-        default="PWays AI Call Center",
+        default="Kashyap AI Call Center",
     )
     company_id = fields.Many2one(
         "res.company",
@@ -119,7 +119,7 @@ class AICallcenterLlmProvider(models.Model):
             )
             siblings.write({"is_active": False})
             self.env["ir.config_parameter"].sudo().set_param(
-                "pways_ai_callcenter.active_llm_provider_id",
+                "kashyap_ai_callcenter.active_llm_provider_id",
                 str(provider.id),
             )
 
@@ -169,7 +169,7 @@ class AICallcenterLlmProvider(models.Model):
             "azure_deployment": self.azure_deployment or "",
             "azure_api_version": self.azure_api_version or "2024-08-01-preview",
             "openrouter_site_url": self.openrouter_site_url or "",
-            "openrouter_app_name": self.openrouter_app_name or "PWays AI Call Center",
+            "openrouter_app_name": self.openrouter_app_name or "Kashyap AI Call Center",
             "llm_provider_id": self.id,
             "llm_provider_name": self.name,
         }
@@ -203,34 +203,34 @@ class AICallcenterLlmProvider(models.Model):
         if self.with_context(active_test=False).search_count([]):
             return
         icp = self.env["ir.config_parameter"].sudo()
-        provider_type = icp.get_param("pways_ai_callcenter.provider", "anthropic")
+        provider_type = icp.get_param("kashyap_ai_callcenter.provider", "anthropic")
         self.create(
             {
                 "name": _("Default (migrated from Settings)"),
                 "provider": provider_type,
-                "api_key": icp.get_param("pways_ai_callcenter.api_key", ""),
+                "api_key": icp.get_param("kashyap_ai_callcenter.api_key", ""),
                 "model": icp.get_param(
-                    "pways_ai_callcenter.model",
+                    "kashyap_ai_callcenter.model",
                     DEFAULT_MODELS.get(provider_type, "claude-sonnet-4-5"),
                 ),
-                "api_endpoint": icp.get_param("pways_ai_callcenter.api_endpoint", ""),
-                "azure_endpoint": icp.get_param("pways_ai_callcenter.azure_endpoint", ""),
+                "api_endpoint": icp.get_param("kashyap_ai_callcenter.api_endpoint", ""),
+                "azure_endpoint": icp.get_param("kashyap_ai_callcenter.azure_endpoint", ""),
                 "azure_deployment": icp.get_param(
-                    "pways_ai_callcenter.azure_deployment", ""
+                    "kashyap_ai_callcenter.azure_deployment", ""
                 ),
                 "azure_api_version": icp.get_param(
-                    "pways_ai_callcenter.azure_api_version", "2024-08-01-preview"
+                    "kashyap_ai_callcenter.azure_api_version", "2024-08-01-preview"
                 ),
                 "openrouter_site_url": icp.get_param(
-                    "pways_ai_callcenter.openrouter_site_url", ""
+                    "kashyap_ai_callcenter.openrouter_site_url", ""
                 ),
                 "openrouter_app_name": icp.get_param(
-                    "pways_ai_callcenter.openrouter_app_name", "PWays AI Call Center"
+                    "kashyap_ai_callcenter.openrouter_app_name", "Kashyap AI Call Center"
                 ),
                 "is_active": True,
             }
         )
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(AICallcenterLlmProvider)

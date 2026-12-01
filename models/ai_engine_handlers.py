@@ -7,7 +7,7 @@ import time
 from odoo import _, api, fields, models
 from odoo.tools import config as odoo_config
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 _logger = logging.getLogger(__name__)
 

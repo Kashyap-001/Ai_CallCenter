@@ -21,7 +21,7 @@ class TestMenuSecurity(TransactionCase):
         # own (that's a view/client-layer concern) - _visible_menu_ids() is the real,
         # user-scoped visibility check the actual UI uses.
         Menu = self.env["ir.ui.menu"].with_user(user)
-        root = self.env.ref("pways_ai_callcenter.menu_ai_callcenter_root")
+        root = self.env.ref("kashyap_ai_callcenter.menu_ai_callcenter_root")
         visible_ids = set(Menu._visible_menu_ids())
         all_descendants = self.env["ir.ui.menu"].sudo().search([("id", "child_of", root.id)])
         return set(all_descendants.filtered(lambda m: m.id in visible_ids).mapped("name"))
@@ -32,7 +32,7 @@ class TestMenuSecurity(TransactionCase):
 
     def test_ai_callcenter_user_sees_functional_but_not_config_or_test_wizard(self):
         self.plain_user.group_ids = [
-            (4, self.env.ref("pways_ai_callcenter.group_ai_callcenter_user").id)
+            (4, self.env.ref("kashyap_ai_callcenter.group_ai_callcenter_user").id)
         ]
         names = self._visible_menu_names(self.plain_user)
         self.assertIn("AI Call Center", names)
@@ -50,7 +50,7 @@ class TestMenuSecurity(TransactionCase):
 
     def test_ai_callcenter_manager_sees_everything(self):
         self.plain_user.group_ids = [
-            (4, self.env.ref("pways_ai_callcenter.group_ai_callcenter_manager").id)
+            (4, self.env.ref("kashyap_ai_callcenter.group_ai_callcenter_manager").id)
         ]
         names = self._visible_menu_names(self.plain_user)
         self.assertIn("Test the AI Agent", names)

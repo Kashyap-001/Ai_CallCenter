@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 from odoo.addons.im_livechat.controllers.chatbot import LivechatChatbotScriptController
 from odoo.addons.mail.tools.discuss import Store
-from odoo.addons.pways_ai_callcenter.models.log_utils import log_controller_method
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import log_controller_method
 from odoo.http import route
 from odoo.addons.mail.tools.discuss import add_guest_to_context
 from odoo.http import request
 
 
-class PwaysLivechatChatbotScriptController(LivechatChatbotScriptController):
+class KashyapLivechatChatbotScriptController(LivechatChatbotScriptController):
     @route("/chatbot/step/trigger", type="jsonrpc", auth="public")
     @add_guest_to_context
     @log_controller_method

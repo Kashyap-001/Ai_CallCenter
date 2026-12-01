@@ -1,4 +1,4 @@
-# PWays AI Call Center — Universal Live Chat Implementation Roadmap
+# Kashyap AI Call Center — Universal Live Chat Implementation Roadmap
 
 **Goal:** Build a complete, **industry-agnostic** live chat & messaging platform for Odoo 19 Community — suitable for retail, SaaS, healthcare, education, logistics, services, B2B, B2C, etc.  
 **Not** tied to insurance, banking, or any single vertical.
@@ -36,7 +36,7 @@ in the bot's core ability to answer customers, quote, ticket, and escalate corre
 
 **Two items re-verified live 2026-07-22 and flagged as V2 priority** (found while answering "is this
 module production-safe" — real, not theoretical):
-- **11.6 Encrypted secrets** — confirmed the live `pways_ai_callcenter.api_key` value is stored as
+- **11.6 Encrypted secrets** — confirmed the live `kashyap_ai_callcenter.api_key` value is stored as
   plaintext in `ir_config_parameter`, and `llm.provider.api_key` is a plain `Char` field. Anyone with
   DB/backup access gets the real LLM API key and WhatsApp access token in the clear.
 - **11.1 Record rules** — confirmed zero `ir.rule` rows exist for any `ai.callcenter.*` model
@@ -218,7 +218,7 @@ Customer message
 | 0.9 | ✅ DONE (2026-07-16) — functional menus gated to `group_ai_callcenter_user`, Test Wizard/Configuration to `group_ai_callcenter_manager` | Restrict menus to AI Call Center security groups | Access control |
 | 0.10 | ✅ DONE (2026-07-16) — `static/description/icon.png` added (PIL-generated chat-bubble + AI spark), confirmed served over HTTP | Add missing app icon | UI polish |
 | 0.11 | ✅ DONE (2026-07-16) — `base_setup` added to `__manifest__.py depends`, confirmed registered in `ir_module_module_dependency` | Add explicit `base_setup` dependency | Manifest correctness |
-| 0.12 | ✅ DONE — `_pways_ai_should_handle_livechat` checks `chatbot_current_step_id`/`step_type` | Coordinate with native Live Chat chatbot | Production safety |
+| 0.12 | ✅ DONE — `_kashyap_ai_should_handle_livechat` checks `chatbot_current_step_id`/`step_type` | Coordinate with native Live Chat chatbot | Production safety |
 
 ---
 
@@ -277,7 +277,7 @@ Customer message
 | 3.10 | ✅ DONE (for OpenAI-compatible providers) — `response_format: json_object` in the shared helper covering OpenAI/Azure/OpenRouter/OpenCode/custom | **JSON mode for all providers** | Reduce parse failures | All |
 | 3.11 | ✅ DONE (2026-07-20) — `ai_cc_handoff_summary_enabled` setting (default off — costs one extra LLM call per escalation), `conversation.handoff_summary` populated via the existing structured-JSON `_call_llm` plumbing, shown to agents on the conversation form | **Conversation summary for agents** | Auto-generate handoff summary | All |
 | 3.12 | ✅ DONE (2026-07-20) — `ai_cc_livechat_persona`/`ai_cc_whatsapp_persona` optional Settings fields, appended to the system prompt based on `channel_type` | **Custom AI persona per channel** | Different tone for WhatsApp vs website | All |
-| 3.13 | ✅ DONE (2026-07-20) — `ai_cc_bot_partner_id` optional setting; new `channel._pways_ai_author_partner()` helper used at every message-posting call site (was hardcoded to `livechat_operator_id` in ~7 places), falls back to today's behavior when unset. Verified no self-loop bug exists today (Odoo enforces `livechat_operator_id` NOT NULL at the DB level for livechat channels) before scoping this down from a full identity-system rebuild | **Bot user identity** | Dedicated bot partner; skip bot messages | All |
+| 3.13 | ✅ DONE (2026-07-20) — `ai_cc_bot_partner_id` optional setting; new `channel._kashyap_ai_author_partner()` helper used at every message-posting call site (was hardcoded to `livechat_operator_id` in ~7 places), falls back to today's behavior when unset. Verified no self-loop bug exists today (Odoo enforces `livechat_operator_id` NOT NULL at the DB level for livechat channels) before scoping this down from a full identity-system rebuild | **Bot user identity** | Dedicated bot partner; skip bot messages | All |
 
 ---
 
@@ -285,11 +285,11 @@ Customer message
 
 | # | Status | Feature | Description | Applies to |
 |---|---|---------|-------------|------------|
-| 4.1 | ✅ DONE (2026-07-20) — new `im_livechat.channel.ai_cc_enabled` boolean (default True), checked in `_pways_ai_should_handle_livechat()` alongside the global toggle — lets a specific widget opt out while AI stays on globally | **Per Live Chat channel config** | Enable/disable AI per channel | Multi-brand |
+| 4.1 | ✅ DONE (2026-07-20) — new `im_livechat.channel.ai_cc_enabled` boolean (default True), checked in `_kashyap_ai_should_handle_livechat()` alongside the global toggle — lets a specific widget opt out while AI stays on globally | **Per Live Chat channel config** | Enable/disable AI per channel | Multi-brand |
 | 4.2 | ✅ DONE — `resource.calendar` integration existed since Phase 1 (2026-07-16, offline-message feature), roadmap tag was stale/never verified. 2026-07-20 added the other real half: `ai_cc_business_hours_ai_disabled` fully disables the AI outside hours (hands off to a human) instead of just showing a notice | **Business hours integration** | AI outside hours OR always-on with handoff | All |
-| 4.3 | ✅ DONE — `_pways_handoff_to_human_agent` → native `_forward_human_operator()` | **Operator notification on escalate** | Bus notification for assigned team | All |
-| 4.4 | ✅ DONE — `_pways_has_human_operator()` | **Agent join detection** | Pause AI when human operator joins | All |
-| 4.5 | ✅ DONE — `_pways_ai_set_typing` | **Typing indicator** | Show "AI is typing…" during LLM call | UX |
+| 4.3 | ✅ DONE — `_kashyap_handoff_to_human_agent` → native `_forward_human_operator()` | **Operator notification on escalate** | Bus notification for assigned team | All |
+| 4.4 | ✅ DONE — `_kashyap_has_human_operator()` | **Agent join detection** | Pause AI when human operator joins | All |
+| 4.5 | ✅ DONE — `_kashyap_ai_set_typing` | **Typing indicator** | Show "AI is typing…" during LLM call | UX |
 | 4.6 | ✅ DONE (2026-07-20) — new `rating.rating` create override (`models/rating_rating.py`) bridges Odoo's native post-chat CSAT widget to `ai.callcenter.conversation.csat_rating` | **Chat rating follow-up** | Post-chat CSAT + log | All |
 | 4.7 | ⬜ MISSING (deferred 2026-07-20) — needs real frontend/OWL work on the pre-chat form widget, can't be visually verified without a browser; user chose to defer to a session where the dev server can be clicked through live | **Visitor info pre-chat form** | Name, email, department → context | B2B |
 | 4.8 | ✅ DONE (2026-07-20) — `_resolve_company_language` now prefers the customer's own `res.partner.lang` when known (WhatsApp customers, identified portal customers), falls back to company/user default unchanged. Anonymous Live Chat guest browser-language detection (`mail.guest.lang`) not wired in — would need threading `channel` through `_get_config()` too, cut as a deliberate scope narrowing | **Geo / language detection** | Default language from browser/partner | Global |
@@ -434,11 +434,11 @@ Keep the **core module generic**. Ship vertical packs as optional add-ons:
 
 | Add-on module | Example use | Core depends on |
 |---------------|-------------|-----------------|
-| `pways_ai_callcenter_retail` | Stock, click & collect, returns RMA | `stock`, `website_sale` |
-| `pways_ai_callcenter_healthcare` | Appointments, patient intake disclaimers | `calendar`, custom HIPAA notes |
-| `pways_ai_callcenter_logistics` | Tracking, ETA, proof of delivery | `stock`, `delivery` |
-| `pways_ai_callcenter_education` | Course enrollment, fee quotes | `sale`, custom courses |
-| `pways_ai_callcenter_hospitality` | Booking, room availability | `calendar`, `sale` |
+| `kashyap_ai_callcenter_retail` | Stock, click & collect, returns RMA | `stock`, `website_sale` |
+| `kashyap_ai_callcenter_healthcare` | Appointments, patient intake disclaimers | `calendar`, custom HIPAA notes |
+| `kashyap_ai_callcenter_logistics` | Tracking, ETA, proof of delivery | `stock`, `delivery` |
+| `kashyap_ai_callcenter_education` | Course enrollment, fee quotes | `sale`, custom courses |
+| `kashyap_ai_callcenter_hospitality` | Booking, room availability | `calendar`, `sale` |
 
 **Insurance-specific logic (policy numbers, claims, underwriting) should NOT be in core** — only in a dedicated optional module if ever needed.
 

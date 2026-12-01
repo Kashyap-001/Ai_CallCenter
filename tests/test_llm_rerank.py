@@ -18,7 +18,7 @@ class TestLlmRerank(TransactionCase):
         # real embedding generation on these throwaway "Section N" chunks would otherwise
         # blend in a similarity score and silently change which candidate ranks first.
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.embedding_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.embedding_enabled", "False")
         cls.engine = cls.env["ai.callcenter.engine"]
         cls.document = cls.env["ai.callcenter.knowledge.document"].sudo().create({
             "name": "Rerank Test Doc",
@@ -84,7 +84,7 @@ class TestLlmRerank(TransactionCase):
         # Isolate from this shared dev DB's own live setting (an admin may have it on for
         # real use) — this test is specifically about the fallback when the param is unset.
         icp = self.env["ir.config_parameter"].sudo()
-        key = "pways_ai_callcenter.knowledge_llm_rerank_enabled"
+        key = "kashyap_ai_callcenter.knowledge_llm_rerank_enabled"
         previous = icp.get_param(key)
         icp.search([("key", "=", key)]).unlink()
         self.addCleanup(lambda: icp.set_param(key, previous) if previous is not None else None)
@@ -94,8 +94,8 @@ class TestLlmRerank(TransactionCase):
 
     def test_build_knowledge_snippet_uses_wider_fetch_when_rerank_enabled(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.knowledge_llm_rerank_enabled", "True")
-        icp.set_param("pways_ai_callcenter.knowledge_chunk_limit", "2")
+        icp.set_param("kashyap_ai_callcenter.knowledge_llm_rerank_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.knowledge_chunk_limit", "2")
         try:
             config = self.engine._get_config()
             self.assertTrue(config["knowledge_llm_rerank_enabled"])
@@ -107,4 +107,4 @@ class TestLlmRerank(TransactionCase):
             mock_call.assert_called_once()
             self.assertIn("Section 0", snippet)
         finally:
-            icp.set_param("pways_ai_callcenter.knowledge_llm_rerank_enabled", "False")
+            icp.set_param("kashyap_ai_callcenter.knowledge_llm_rerank_enabled", "False")

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from odoo import fields, models
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 
 class ChatbotScriptStep(models.Model):
@@ -37,7 +37,7 @@ class ChatbotScriptStep(models.Model):
     def _process_step(self, discuss_channel):
         self.ensure_one()
         if self.step_type == "forward_ai":
-            return discuss_channel._pways_forward_ai_assistant(self)
+            return discuss_channel._kashyap_forward_ai_assistant(self)
         return super()._process_step(discuss_channel)
 
 

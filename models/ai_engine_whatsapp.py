@@ -8,7 +8,7 @@ import time
 from odoo import _, api, fields, models
 from odoo.tools import config as odoo_config
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 _logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class AICallcenterEngine(models.AbstractModel):
     ):
         reply = self._format_chat_reply(reply, config)
         if channel_type == "livechat":
-            author = channel._pways_ai_author_partner()
+            author = channel._kashyap_ai_author_partner()
             if reply and config.get("reply_chunked", True):
                 chunks = self._split_reply_chunks(reply)
             else:

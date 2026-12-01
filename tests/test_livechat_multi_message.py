@@ -28,11 +28,11 @@ class TestLivechatMultiMessage(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.livechat_typing_enabled", "False")
-        icp.set_param("pways_ai_callcenter.confidence_threshold", "0.55")
-        icp.set_param("pways_ai_callcenter.failure_forward_operator", "True")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.livechat_typing_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.confidence_threshold", "0.55")
+        icp.set_param("kashyap_ai_callcenter.failure_forward_operator", "True")
 
         cls.operator_user = cls.env.ref("base.user_admin")
         cls.livechat_channel = cls.env["im_livechat.channel"].create({
@@ -118,7 +118,7 @@ class TestLivechatMultiMessage(TransactionCase):
         )
         ai_msgs = conversation.message_ids.filtered(lambda m: m.author_type == "ai")
 
-        self.assertTrue(channel._pways_ai_should_handle_livechat())
+        self.assertTrue(channel._kashyap_ai_should_handle_livechat())
         self.assertEqual(len(customer_msgs), 15, "Expected 15 logged customer messages")
         self.assertEqual(len(ai_msgs), 15, "Expected 15 AI replies in the conversation log")
         self.assertEqual(conversation.state, "active")
@@ -146,7 +146,7 @@ class TestLivechatMultiMessage(TransactionCase):
         self.assertEqual(len(ai_msgs), 15, "AI must keep replying after failed escalation")
         self.assertEqual(conversation.state, "active")
         self.assertTrue(channel.ai_cc_active)
-        self.assertFalse(channel._pways_has_human_operator())
+        self.assertFalse(channel._kashyap_has_human_operator())
 
     def test_queue_failure_hands_off_immediately(self):
         """A queue processing error must notify the customer and forward, not block chat."""
@@ -178,7 +178,7 @@ class TestLivechatMultiMessage(TransactionCase):
         ])
         handoff_text = (
             self.env["ir.config_parameter"].sudo().get_param(
-                "pways_ai_callcenter.failure_handoff_message"
+                "kashyap_ai_callcenter.failure_handoff_message"
             )
             or "redirecting you to one of our representatives"
         )
@@ -195,7 +195,7 @@ class TestLivechatMultiMessage(TransactionCase):
 
     def test_ai_reply_sets_typewriter_flag_only_on_engine_messages(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
         channel = self._create_discuss_channel()
         author = channel.livechat_operator_id
         channel.sudo().message_post(

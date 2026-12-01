@@ -52,8 +52,8 @@ Note: this module talks to an external LLM API over HTTPS. Make sure
 outgoing network access to your provider's API endpoint is allowed from
 the Odoo server.
 """,
-    "author": "Preciseways",
-    "website": "https://preciseways.com/",
+    "author": "Kashyap Patel",
+    "website": "https://github.com/Kashyap-001/Ai_CallCenter",
     "license": "LGPL-3",
     "depends": [
         "base",
@@ -110,10 +110,10 @@ the Odoo server.
     "images": ["static/description/flow-banner.gif"],
     "assets": {
         "im_livechat.assets_embed_core": [
-            "pways_ai_callcenter/static/src/**/*",
+            "kashyap_ai_callcenter/static/src/**/*",
         ],
         "web.assets_backend": [
-            "pways_ai_callcenter/static/src/**/*",
+            "kashyap_ai_callcenter/static/src/**/*",
         ],
     },
 }

@@ -5,7 +5,7 @@ import signal
 
 from odoo import api, fields, models
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 _logger = logging.getLogger(__name__)
 
@@ -201,7 +201,7 @@ class AICallcenterQuickAnswer(models.Model):
             return self.browse()
 
         icp = self.env["ir.config_parameter"].sudo()
-        if icp.get_param("pways_ai_callcenter.quick_answer_enabled", "True") not in ("True", "1"):
+        if icp.get_param("kashyap_ai_callcenter.quick_answer_enabled", "True") not in ("True", "1"):
             return self.browse()
 
         domain = [("active", "=", True)]

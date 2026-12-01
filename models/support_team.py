@@ -73,6 +73,6 @@ class AICallcenterSupportTeam(models.Model):
         for team in self:
             team.ticket_count = count_map.get(team.id, 0)
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(AICallcenterSupportTeam)

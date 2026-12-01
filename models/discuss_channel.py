@@ -17,7 +17,7 @@ class DiscussChannel(models.Model):
         string="AI Assistant Active",
         default=False,
         help="When set, inbound customer messages on this Live Chat channel "
-             "are handled by the PWays AI agent (after the welcome chatbot menu).",
+             "are handled by the Kashyap AI agent (after the welcome chatbot menu).",
     )
     ai_cc_typewriter_enabled = fields.Boolean(
         compute="_compute_ai_cc_typewriter_settings",
@@ -32,9 +32,9 @@ class DiscussChannel(models.Model):
     def _compute_ai_cc_typewriter_settings(self):
         icp = self.env["ir.config_parameter"].sudo()
         enabled = icp.get_param(
-            "pways_ai_callcenter.reply_typewriter_enabled", "True"
+            "kashyap_ai_callcenter.reply_typewriter_enabled", "True"
         ) in ("True", "1", True)
-        ms = max(10, min(int(icp.get_param("pways_ai_callcenter.reply_typewriter_ms", 28) or 28), 120))
+        ms = max(10, min(int(icp.get_param("kashyap_ai_callcenter.reply_typewriter_ms", 28) or 28), 120))
         for channel in self:
             channel.ai_cc_typewriter_enabled = enabled
             channel.ai_cc_typewriter_ms = ms
@@ -54,7 +54,7 @@ class DiscussChannel(models.Model):
         )
 
         try:
-            self._pways_ai_maybe_reply(message, message_type)
+            self._kashyap_ai_maybe_reply(message, message_type)
         except Exception:
             _logger.exception(
                 "AI Call Center: failed to process inbound message on channel %s", self.id
@@ -62,28 +62,28 @@ class DiscussChannel(models.Model):
 
         return message
 
-    def _pways_ai_get_livechat_mode(self):
+    def _kashyap_ai_get_livechat_mode(self):
         return (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param("pways_ai_callcenter.livechat_mode", "hybrid_chatbot")
+            .get_param("kashyap_ai_callcenter.livechat_mode", "hybrid_chatbot")
         )
 
-    def _pways_ai_is_enabled(self):
+    def _kashyap_ai_is_enabled(self):
         enabled = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param("pways_ai_callcenter.enabled", "False")
+            .get_param("kashyap_ai_callcenter.enabled", "False")
         )
         return enabled in ("True", "1")
 
-    def _pways_ai_author_partner(self):
+    def _kashyap_ai_author_partner(self):
         """Partner used as message author when the AI posts. Prefers an explicitly
         configured dedicated bot identity (Settings > AI Call Center); falls back to the
         channel's own livechat operator — today's default, unchanged when nothing is
         configured, so this is backward compatible with every existing install."""
         bot_partner_id = self.env["ir.config_parameter"].sudo().get_param(
-            "pways_ai_callcenter.bot_partner_id"
+            "kashyap_ai_callcenter.bot_partner_id"
         )
         if bot_partner_id:
             partner = self.env["res.partner"].browse(int(bot_partner_id)).exists()
@@ -91,7 +91,7 @@ class DiscussChannel(models.Model):
                 return partner
         return self.livechat_operator_id
 
-    def _pways_has_human_operator(self):
+    def _kashyap_has_human_operator(self):
         """Return True once a real human agent (not the chatbot) owns the session."""
         self.ensure_one()
         bot_partners = self.env["res.partner"]
@@ -105,7 +105,7 @@ class DiscussChannel(models.Model):
             )
         if not bot_partners and self.ai_cc_active and self.livechat_operator_id:
             bot_partners = self.livechat_operator_id
-        configured_bot = self._pways_ai_author_partner()
+        configured_bot = self._kashyap_ai_author_partner()
         if configured_bot:
             bot_partners |= configured_bot
 
@@ -129,22 +129,22 @@ class DiscussChannel(models.Model):
             return True
         return False
 
-    def _pways_ai_should_handle_livechat(self):
+    def _kashyap_ai_should_handle_livechat(self):
         """Return True when this channel should enqueue messages for the AI engine."""
         self.ensure_one()
-        if not self._pways_ai_is_enabled():
+        if not self._kashyap_ai_is_enabled():
             return False
         if self.channel_type not in AI_CHANNEL_TYPES:
             return False
         if self.livechat_channel_id and not self.livechat_channel_id.ai_cc_enabled:
             return False
-        if self._pways_has_human_operator():
+        if self._kashyap_has_human_operator():
             return False
         if self.chatbot_current_step_id:
             step = self.chatbot_current_step_id
             if step.step_type != "forward_ai":
                 return False
-        mode = self._pways_ai_get_livechat_mode()
+        mode = self._kashyap_ai_get_livechat_mode()
         if mode == "ai_only":
             return True
         return bool(self.ai_cc_active)
@@ -165,7 +165,7 @@ class DiscussChannel(models.Model):
             ),
         ]
 
-    def _pways_activate_ai_mode(self):
+    def _kashyap_activate_ai_mode(self):
         """Leave the scripted chatbot UI and keep the session open for AI replies."""
         self.ensure_one()
         self.sudo().write({
@@ -177,10 +177,10 @@ class DiscussChannel(models.Model):
             ["ai_cc_active", "ai_cc_typewriter_enabled", "ai_cc_typewriter_ms"],
         ).bus_send()
 
-    def _pways_forward_ai_assistant(self, chatbot_script_step):
-        """Hand off from the scripted chatbot to the PWays AI agent.
+    def _kashyap_forward_ai_assistant(self, chatbot_script_step):
+        """Hand off from the scripted chatbot to the Kashyap AI agent.
 
-        Unlike the main AI-reply path (``_pways_ai_maybe_reply``), this used to have no
+        Unlike the main AI-reply path (``_kashyap_ai_maybe_reply``), this used to have no
         failure safety net at all — an exception here would surface as a bare JSON-RPC
         error with nothing logged, leaving the customer stuck on the menu with no
         explanation. Mirrors the same log-and-handoff pattern the rest of the module uses.
@@ -196,7 +196,7 @@ class DiscussChannel(models.Model):
                 chatbot_script_step.chatbot_script_id,
                 handoff_html,
             )
-            self._pways_activate_ai_mode()
+            self._kashyap_activate_ai_mode()
             return message
         except Exception as exc:
             _logger.exception(
@@ -207,26 +207,26 @@ class DiscussChannel(models.Model):
                 str(exc),
                 channel=self,
                 channel_type="livechat",
-                technical_detail="_pways_forward_ai_assistant raised while processing the "
+                technical_detail="_kashyap_forward_ai_assistant raised while processing the "
                                   "forward_ai chatbot step.",
             )
-            return self.sudo()._pways_handoff_to_human_agent(
+            return self.sudo()._kashyap_handoff_to_human_agent(
                 "I'm sorry — I ran into a problem connecting you with our AI assistant. "
                 "Let me get a team member for you instead.",
             )
 
-    def _pways_ai_deactivate(self):
+    def _kashyap_ai_deactivate(self):
         self.write({"ai_cc_active": False})
 
-    def _pways_handoff_to_human_agent(self, customer_message, forward_operator=True):
+    def _kashyap_handoff_to_human_agent(self, customer_message, forward_operator=True):
         """Post a handoff message and try to connect a human live chat operator.
 
         Returns True when a human operator actually joined the channel.
         """
         self.ensure_one()
-        human_before = self._pways_has_human_operator()
+        human_before = self._kashyap_has_human_operator()
 
-        author = self._pways_ai_author_partner()
+        author = self._kashyap_ai_author_partner()
         self.sudo().message_post(
             body=customer_message,
             message_type="comment",
@@ -241,15 +241,15 @@ class DiscussChannel(models.Model):
 
         self.sudo().write({"chatbot_current_step_id": False})
         self.sudo()._forward_human_operator()
-        if self._pways_has_human_operator() and not human_before:
-            self._pways_ai_deactivate()
+        if self._kashyap_has_human_operator() and not human_before:
+            self._kashyap_ai_deactivate()
             return True
 
         if getattr(self, "livechat_failure", None) == "no_agent" and not self.livechat_end_dt:
             self.sudo().write({"livechat_status": "need_help"})
         return False
 
-    def _pways_ai_set_typing(self, is_typing):
+    def _kashyap_ai_set_typing(self, is_typing):
         """Show or hide the Live Chat typing indicator for the bot operator."""
         self.ensure_one()
         if self.channel_type != "livechat":
@@ -265,7 +265,7 @@ class DiscussChannel(models.Model):
         super()._to_store(store, fields)
 
     @api.model
-    def _pways_ai_partner_is_internal(self, partner):
+    def _kashyap_ai_partner_is_internal(self, partner):
         """True if this partner is linked to ANY Odoo user, active or not.
 
         Real bug found 2026-08-06: plain `partner.user_ids` respects Odoo's default
@@ -280,11 +280,11 @@ class DiscussChannel(models.Model):
         not the raw `.user_ids` truthiness check."""
         return bool(partner.with_context(active_test=False).user_ids)
 
-    def _pways_ai_resolve_customer_partner(self, message):
+    def _kashyap_ai_resolve_customer_partner(self, message):
         """Resolve the customer partner for Odoo 19 livechat (partner or guest authors)."""
         self.ensure_one()
         author = message.author_id
-        if author and not self._pways_ai_partner_is_internal(author):
+        if author and not self._kashyap_ai_partner_is_internal(author):
             return author
 
         guest = message.author_guest_id
@@ -298,7 +298,7 @@ class DiscussChannel(models.Model):
                 # customer who knows a staff member's email) used to get that internal
                 # partner linked as the conversation's customer. Skip the match and
                 # fall through to creating a fresh guest partner instead.
-                if partner and not self._pways_ai_partner_is_internal(partner):
+                if partner and not self._kashyap_ai_partner_is_internal(partner):
                     return partner
             return self.env["res.partner"].sudo().create({
                 "name": guest.name or "Live Chat Visitor",
@@ -312,16 +312,16 @@ class DiscussChannel(models.Model):
                 return partner
 
         customer_partners = self.channel_partner_ids.filtered(
-            lambda p: not self._pways_ai_partner_is_internal(p)
+            lambda p: not self._kashyap_ai_partner_is_internal(p)
         )
         return customer_partners[:1] if customer_partners else self.env["res.partner"]
 
-    def _pways_ai_is_bot_author(self, author):
+    def _kashyap_ai_is_bot_author(self, author):
         if not author:
             return False
         if self.livechat_operator_id and author == self.livechat_operator_id:
             return True
-        if author == self._pways_ai_author_partner():
+        if author == self._kashyap_ai_author_partner():
             return True
         if self.chatbot_message_ids:
             bot_partners = self.chatbot_message_ids.mapped(
@@ -331,7 +331,7 @@ class DiscussChannel(models.Model):
                 return True
         return False
 
-    def _pways_ai_maybe_reply(self, message, message_type):
+    def _kashyap_ai_maybe_reply(self, message, message_type):
         self.ensure_one()
         if not message:
             return
@@ -339,7 +339,7 @@ class DiscussChannel(models.Model):
         if self.channel_type not in AI_CHANNEL_TYPES:
             return
 
-        if not self._pways_ai_should_handle_livechat():
+        if not self._kashyap_ai_should_handle_livechat():
             return
 
         if message_type in ("notification", "user_notification"):
@@ -348,9 +348,9 @@ class DiscussChannel(models.Model):
             return
 
         author = message.author_id
-        if author and self._pways_ai_partner_is_internal(author):
+        if author and self._kashyap_ai_partner_is_internal(author):
             return
-        if self._pways_ai_is_bot_author(author):
+        if self._kashyap_ai_is_bot_author(author):
             return
 
         body = message.body or ""
@@ -358,7 +358,7 @@ class DiscussChannel(models.Model):
         if not plain_body:
             return
 
-        partner = self._pways_ai_resolve_customer_partner(message)
+        partner = self._kashyap_ai_resolve_customer_partner(message)
 
         try:
             self.env["ai.callcenter.queue"].sudo().create({
@@ -400,7 +400,7 @@ class DiscussChannel(models.Model):
                 body=handoff_message, message_type="comment", subtype_xmlid="mail.mt_comment",
             )
             return
-        cron = self.env.ref("pways_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
+        cron = self.env.ref("kashyap_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
         if cron:
             cron.sudo()._trigger()
 

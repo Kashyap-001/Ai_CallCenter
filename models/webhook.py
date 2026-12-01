@@ -27,7 +27,7 @@ class AICallcenterWebhook(models.Model):
     active = fields.Boolean(default=True)
     url = fields.Char(required=True, help="External URL this webhook POSTs JSON events to.")
     secret = fields.Char(
-        help="Optional. When set, each request includes an X-PWays-Signature header "
+        help="Optional. When set, each request includes an X-Kashyap-Signature header "
              "(HMAC-SHA256 of the raw JSON body) so the receiver can verify authenticity."
     )
     on_escalate = fields.Boolean(string="Conversation Escalated", default=True)
@@ -67,7 +67,7 @@ class AICallcenterWebhook(models.Model):
                 signature = hmac.new(
                     webhook.secret.encode("utf-8"), body, hashlib.sha256
                 ).hexdigest()
-                headers["X-PWays-Signature"] = signature
+                headers["X-Kashyap-Signature"] = signature
             try:
                 requests.post(webhook.url, data=body, headers=headers, timeout=TIMEOUT)
             except Exception:

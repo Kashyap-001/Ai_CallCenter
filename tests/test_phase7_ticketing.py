@@ -61,7 +61,7 @@ class TestAutoCloseStaleTickets(TransactionCase):
             "name": "Closed", "is_close": True, "team_id": self.team.id,
         })
         icp = self.env["ir.config_parameter"].sudo()
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.ticket_auto_close_days", "0")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.ticket_auto_close_days", "0")
 
     def _backdate(self, ticket, days):
         self.env.cr.execute(
@@ -80,7 +80,7 @@ class TestAutoCloseStaleTickets(TransactionCase):
 
     def test_stale_ticket_moved_to_closing_stage(self):
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.ticket_auto_close_days", "7"
+            "kashyap_ai_callcenter.ticket_auto_close_days", "7"
         )
         ticket = self.env["ai.callcenter.support.ticket"].sudo().create({
             "name": "Stale ticket", "team_id": self.team.id, "stage_id": self.stage_open.id,
@@ -92,7 +92,7 @@ class TestAutoCloseStaleTickets(TransactionCase):
 
     def test_recent_ticket_not_closed(self):
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.ticket_auto_close_days", "7"
+            "kashyap_ai_callcenter.ticket_auto_close_days", "7"
         )
         ticket = self.env["ai.callcenter.support.ticket"].sudo().create({
             "name": "Fresh ticket", "team_id": self.team.id, "stage_id": self.stage_open.id,
@@ -103,7 +103,7 @@ class TestAutoCloseStaleTickets(TransactionCase):
 
     def test_already_closed_ticket_untouched(self):
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.ticket_auto_close_days", "7"
+            "kashyap_ai_callcenter.ticket_auto_close_days", "7"
         )
         ticket = self.env["ai.callcenter.support.ticket"].sudo().create({
             "name": "Already closed", "team_id": self.team.id, "stage_id": self.stage_closed.id,
@@ -119,7 +119,7 @@ class TestAutoCloseStaleTickets(TransactionCase):
         DB-level error partway through one ticket's closure used to leave the whole
         transaction aborted, silently failing every later ticket in the same batch."""
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.ticket_auto_close_days", "7"
+            "kashyap_ai_callcenter.ticket_auto_close_days", "7"
         )
         ticket1 = self.env["ai.callcenter.support.ticket"].sudo().create({
             "name": "Ticket one", "team_id": self.team.id, "stage_id": self.stage_open.id,

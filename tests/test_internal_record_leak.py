@@ -30,13 +30,13 @@ class TestInternalRecordNotLeakedInReply(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.auto_create_quote", "True")
-        icp.set_param("pways_ai_callcenter.auto_create_ticket", "True")
-        icp.set_param("pways_ai_callcenter.data_access_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.auto_create_quote", "True")
+        icp.set_param("kashyap_ai_callcenter.auto_create_ticket", "True")
+        icp.set_param("kashyap_ai_callcenter.data_access_enabled", "True")
         cls.product = cls.env["product.product"].create({
             "name": "Leak Test Widget", "list_price": 25.0, "sale_ok": True,
         })

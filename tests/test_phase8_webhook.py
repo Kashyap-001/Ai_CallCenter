@@ -12,7 +12,7 @@ class TestOutboundWebhook(TransactionCase):
         self.env["ai.callcenter.webhook"].sudo().create({
             "name": "Test hook", "url": "https://example.com/hook", "on_escalate": True,
         })
-        with patch("odoo.addons.pways_ai_callcenter.models.webhook.requests.post") as mock_post:
+        with patch("odoo.addons.kashyap_ai_callcenter.models.webhook.requests.post") as mock_post:
             self.env["ai.callcenter.webhook"].sudo().fire("escalate", {"conversation_id": 1})
         mock_post.assert_called_once()
         self.assertEqual(mock_post.call_args[0][0], "https://example.com/hook")
@@ -22,7 +22,7 @@ class TestOutboundWebhook(TransactionCase):
             "name": "Resolve only hook", "url": "https://example.com/hook",
             "on_escalate": False, "on_resolve": True,
         })
-        with patch("odoo.addons.pways_ai_callcenter.models.webhook.requests.post") as mock_post:
+        with patch("odoo.addons.kashyap_ai_callcenter.models.webhook.requests.post") as mock_post:
             self.env["ai.callcenter.webhook"].sudo().fire("escalate", {"conversation_id": 1})
         mock_post.assert_not_called()
 
@@ -31,26 +31,26 @@ class TestOutboundWebhook(TransactionCase):
             "name": "Signed hook", "url": "https://example.com/hook",
             "on_escalate": True, "secret": "shh",
         })
-        with patch("odoo.addons.pways_ai_callcenter.models.webhook.requests.post") as mock_post:
+        with patch("odoo.addons.kashyap_ai_callcenter.models.webhook.requests.post") as mock_post:
             self.env["ai.callcenter.webhook"].sudo().fire("escalate", {"conversation_id": 1})
         headers = mock_post.call_args.kwargs["headers"]
-        self.assertIn("X-PWays-Signature", headers)
+        self.assertIn("X-Kashyap-Signature", headers)
 
     def test_fire_omits_signature_header_without_secret(self):
         self.env["ai.callcenter.webhook"].sudo().create({
             "name": "Unsigned hook", "url": "https://example.com/hook", "on_escalate": True,
         })
-        with patch("odoo.addons.pways_ai_callcenter.models.webhook.requests.post") as mock_post:
+        with patch("odoo.addons.kashyap_ai_callcenter.models.webhook.requests.post") as mock_post:
             self.env["ai.callcenter.webhook"].sudo().fire("escalate", {"conversation_id": 1})
         headers = mock_post.call_args.kwargs["headers"]
-        self.assertNotIn("X-PWays-Signature", headers)
+        self.assertNotIn("X-Kashyap-Signature", headers)
 
     def test_delivery_failure_does_not_raise(self):
         self.env["ai.callcenter.webhook"].sudo().create({
             "name": "Broken hook", "url": "https://example.com/hook", "on_escalate": True,
         })
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.webhook.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.webhook.requests.post",
             side_effect=Exception("connection refused"),
         ):
             self.env["ai.callcenter.webhook"].sudo().fire("escalate", {"conversation_id": 1})  # must not raise
@@ -63,7 +63,7 @@ class TestOutboundWebhook(TransactionCase):
         conversation = self.env["ai.callcenter.conversation"].sudo().create({
             "partner_id": partner.id, "channel_type": "whatsapp",
         })
-        with patch("odoo.addons.pways_ai_callcenter.models.webhook.requests.post") as mock_post:
+        with patch("odoo.addons.kashyap_ai_callcenter.models.webhook.requests.post") as mock_post:
             conversation.action_escalate()
         mock_post.assert_called_once()
 
@@ -72,7 +72,7 @@ class TestOutboundWebhook(TransactionCase):
             "name": "Ticket hook", "url": "https://example.com/hook", "on_ticket_created": True,
         })
         stage = self.env["ai.callcenter.support.stage"].create({"name": "Open"})
-        with patch("odoo.addons.pways_ai_callcenter.models.webhook.requests.post") as mock_post:
+        with patch("odoo.addons.kashyap_ai_callcenter.models.webhook.requests.post") as mock_post:
             self.env["ai.callcenter.support.ticket"].sudo().create({
                 "name": "Manual ticket", "stage_id": stage.id, "ai_generated": False,
             })
@@ -86,7 +86,7 @@ class TestOutboundWebhook(TransactionCase):
         self.env["ai.callcenter.webhook"].sudo().create({
             "name": "Lead hook", "url": "https://example.com/hook", "on_lead_created": True,
         })
-        with patch("odoo.addons.pways_ai_callcenter.models.webhook.requests.post") as mock_post:
+        with patch("odoo.addons.kashyap_ai_callcenter.models.webhook.requests.post") as mock_post:
             self.env["crm.lead"].sudo().create({"name": "Manual lead", "ai_generated": False})
             mock_post.assert_not_called()
             self.env["crm.lead"].sudo().create({"name": "AI lead", "ai_generated": True})

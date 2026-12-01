@@ -23,7 +23,7 @@
         <field name="model_id" ref="model_ai_callcenter_knowledge_document"/>
         <field name="binding_model_id" ref="model_ai_callcenter_knowledge_document"/>
         <field name="binding_view_types">list</field>
-        <field name="group_ids" eval="[(4, ref('pways_ai_callcenter.group_ai_callcenter_manager'))]"/>
+        <field name="group_ids" eval="[(4, ref('kashyap_ai_callcenter.group_ai_callcenter_manager'))]"/>
         <field name="state">code</field>
         <field name="code">action = records.action_regenerate_embeddings()</field>
     </record>
@@ -66,7 +66,7 @@
                             string="Reset" invisible="state == 'draft'"/>
                     <button name="action_regenerate_embeddings" type="object"
                             string="Regenerate Embeddings" invisible="state != 'ready'"
-                            groups="pways_ai_callcenter.group_ai_callcenter_manager"/>
+                            groups="kashyap_ai_callcenter.group_ai_callcenter_manager"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,processing,ready"/>
                 </header>

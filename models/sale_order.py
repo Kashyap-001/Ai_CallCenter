@@ -24,7 +24,7 @@ class SaleOrder(models.Model):
         help="Set when the daily cron sends a reminder for unconfirmed AI quotes.",
     )
 
-    def _pways_ai_followup_unconfirmed_quotes(self, days_threshold=3):
+    def _kashyap_ai_followup_unconfirmed_quotes(self, days_threshold=3):
         """Called by a daily cron. Sends a gentle AI-drafted reminder on the
         original conversation channel for AI-generated quotations that are
         still in draft/sent state after `days_threshold` days."""
@@ -71,6 +71,6 @@ class SaleOrder(models.Model):
                 if not odoo_config["test_enable"]:
                     self.env.cr.commit()
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(SaleOrder)

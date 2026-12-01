@@ -1,6 +1,6 @@
-# PWays AI Call Center — User & Configuration Guide
+# Kashyap AI Call Center — User & Configuration Guide
 
-**Module:** `pways_ai_callcenter`  
+**Module:** `kashyap_ai_callcenter`  
 **Odoo version:** 19.0 (Community-compatible)  
 **Purpose:** AI-powered customer agent for **Live Chat** and **WhatsApp** that answers questions and can automatically create **sales quotations**, **support tickets**, and **CRM leads**.
 
@@ -86,10 +86,10 @@ Customer message (Live Chat / WhatsApp)
 ```bash
 /home/odoo/claude_dev/odoo19/odoo-bin -d YOUR_DB \
   --addons-path=/path/to/odoo19/addons,/path/to/custom \
-  -i pways_ai_callcenter --stop-after-init
+  -i kashyap_ai_callcenter --stop-after-init
 ```
 
-Or from Odoo: **Apps → search "PWays AI Call Center" → Install**.
+Or from Odoo: **Apps → search "Kashyap AI Call Center" → Install**.
 
 ### Load demo data (recommended for learning)
 
@@ -296,7 +296,7 @@ In **Settings → AI Call Center → WhatsApp**:
 Register this URL in your Meta WhatsApp app:
 
 ```
-https://YOUR_ODOO_DOMAIN/pways/ai_callcenter/whatsapp/webhook
+https://YOUR_ODOO_DOMAIN/kashyap/ai_callcenter/whatsapp/webhook
 ```
 
 **Verify token:** must match **WhatsApp Webhook Verify Token** in Odoo settings.
@@ -489,7 +489,7 @@ Demo customers use emails ending in `@demo-ai-cc.example`.
 
 ## Quick start checklist
 
-- [ ] Install `pways_ai_callcenter` (+ demo data optional)
+- [ ] Install `kashyap_ai_callcenter` (+ demo data optional)
 - [ ] Assign user to **Manager: configure AI agent**
 - [ ] Settings → enable AI, add API key and model
 - [ ] Write system prompt with business rules
@@ -508,4 +508,4 @@ Hover any field in forms — every model field includes a `help` tooltip explain
 
 ---
 
-*PWays AI Call Center — Odoo 19 Community edition. No Enterprise Helpdesk or native WhatsApp app required.*
+*Kashyap AI Call Center — Odoo 19 Community edition. No Enterprise Helpdesk or native WhatsApp app required.*

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Regression test, 2026-08-05 audit (M1): a queue.create() failure inside
-_pways_ai_maybe_reply used to be swallowed entirely by message_post()'s outer
+_kashyap_ai_maybe_reply used to be swallowed entirely by message_post()'s outer
 log-only except - the customer's message was silently lost with no failure-log
 entry and no visible signal. Now it's caught close to the source, logged, and the
 customer gets the same "having trouble" handoff message used elsewhere."""
@@ -17,7 +17,7 @@ class TestQueueCreateFailure(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
         cls.operator_user = cls.env.ref("base.user_admin")
         cls.livechat_channel = cls.env["im_livechat.channel"].create({
             "name": "Queue Failure Test Channel",

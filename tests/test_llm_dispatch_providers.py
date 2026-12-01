@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from odoo.tests import TransactionCase, tagged
 
-_PATCH_TARGET = "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post"
+_PATCH_TARGET = "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post"
 
 
 def _gemini_response(text):

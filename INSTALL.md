@@ -1,4 +1,4 @@
-# Full Install Guide — PWays AI Call Center
+# Full Install Guide — Kashyap AI Call Center
 
 Step-by-step, start to finish: system prerequisites → module install →
 configuration → going live. For day-to-day usage/troubleshooting after
@@ -76,10 +76,10 @@ interrupted:
 
 ## Step 6 — Install the module
 
-1. Copy the `pways_ai_callcenter` folder into your custom addons path.
+1. Copy the `kashyap_ai_callcenter` folder into your custom addons path.
 2. Update the apps list (**Apps → Update Apps List**).
-3. Search **"PWays AI Call Center"** and click **Install**.
-   (Or via CLI: `odoo-bin -d YOUR_DB --addons-path=... -i pways_ai_callcenter --stop-after-init`)
+3. Search **"Kashyap AI Call Center"** and click **Install**.
+   (Or via CLI: `odoo-bin -d YOUR_DB --addons-path=... -i kashyap_ai_callcenter --stop-after-init`)
 4. Optional: load demo data (4 sample conversations, quote, ticket, lead)
    to explore the module risk-free — demo data ships with the AI disabled.
 
@@ -131,7 +131,7 @@ Skip this step if you're not using WhatsApp.
 1. In Settings, turn on **Enable WhatsApp Channel** and fill in the
    Phone Number ID, Access Token, and Verify Token from Step 5.
 2. In your Meta Developer Console, register this webhook URL:
-   `https://YOUR_ODOO_DOMAIN/pways/ai_callcenter/whatsapp/webhook`
+   `https://YOUR_ODOO_DOMAIN/kashyap/ai_callcenter/whatsapp/webhook`
    — the Verify Token there must match Odoo's exactly.
 3. If you'll message customers outside the 24-hour reply window,
    configure a Meta-approved **Re-engagement Template Name** in Settings.

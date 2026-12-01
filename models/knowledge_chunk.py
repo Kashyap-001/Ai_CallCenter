@@ -9,7 +9,7 @@ import requests
 
 from odoo import api, fields, models
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 _logger = logging.getLogger(__name__)
 
@@ -122,15 +122,15 @@ class AICallcenterKnowledgeChunk(models.Model):
     @api.model
     def _get_embedding_config(self):
         icp = self.env["ir.config_parameter"].sudo()
-        if icp.get_param("pways_ai_callcenter.embedding_enabled", "False") not in ("True", "1", True):
+        if icp.get_param("kashyap_ai_callcenter.embedding_enabled", "False") not in ("True", "1", True):
             return None
-        provider = (icp.get_param("pways_ai_callcenter.embedding_provider") or "api").strip()
+        provider = (icp.get_param("kashyap_ai_callcenter.embedding_provider") or "api").strip()
         if provider == "local":
-            model = (icp.get_param("pways_ai_callcenter.embedding_model_local") or "").strip()
+            model = (icp.get_param("kashyap_ai_callcenter.embedding_model_local") or "").strip()
             return {"provider": "local", "model": model or DEFAULT_LOCAL_EMBEDDING_MODEL}
-        model = (icp.get_param("pways_ai_callcenter.embedding_model") or "").strip()
-        url = (icp.get_param("pways_ai_callcenter.embedding_api_url") or "").strip()
-        key = (icp.get_param("pways_ai_callcenter.embedding_api_key") or "").strip()
+        model = (icp.get_param("kashyap_ai_callcenter.embedding_model") or "").strip()
+        url = (icp.get_param("kashyap_ai_callcenter.embedding_api_url") or "").strip()
+        key = (icp.get_param("kashyap_ai_callcenter.embedding_api_key") or "").strip()
         if not url or not key:
             return None
         return {"provider": "api", "url": url, "key": key, "model": model or "text-embedding-3-small"}

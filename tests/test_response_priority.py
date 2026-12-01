@@ -14,13 +14,13 @@ class TestResponsePriority(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.livechat_typing_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "True")
-        icp.set_param("pways_ai_callcenter.knowledge_direct_enabled", "True")
-        icp.set_param("pways_ai_callcenter.knowledge_direct_min_score", "2")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.livechat_typing_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.knowledge_direct_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.knowledge_direct_min_score", "2")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "True")
 
         cls.bot_partner = cls.env["res.partner"].create({"name": "AI Bot"})
         cls.customer = cls.env["res.partner"].create({"name": "Visitor"})
@@ -142,7 +142,7 @@ class TestResponsePriority(TransactionCase):
         # a threshold of 2 - the bug was specifically the "check" false hit pushing an
         # already-borderline score over a *realistic* threshold, not the threshold itself.
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.knowledge_direct_min_score", "3"
+            "kashyap_ai_callcenter.knowledge_direct_min_score", "3"
         )
         channel = self._create_channel()
         with patch.object(
@@ -168,7 +168,7 @@ class TestResponsePriority(TransactionCase):
     def test_reply_respects_max_chars_and_no_paragraphs(self):
         engine = self.env["ai.callcenter.engine"].sudo()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.reply_max_chars", "100")
+        icp.set_param("kashyap_ai_callcenter.reply_max_chars", "100")
         config = engine._get_config()
         paragraph = "Line one.\n\nLine two with more detail.\n- bullet item"
         formatted = engine._format_chat_reply(paragraph, config)
@@ -192,7 +192,7 @@ class TestResponsePriority(TransactionCase):
         engine = self.env["ai.callcenter.engine"].sudo()
         config = engine._get_config()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.reply_max_chars", "120")
+        icp.set_param("kashyap_ai_callcenter.reply_max_chars", "120")
         config = engine._get_config()
         full = (
             "Free shipping on orders over $50. Standard delivery takes 3-5 business days. "
@@ -206,7 +206,7 @@ class TestResponsePriority(TransactionCase):
     def test_answer_within_limit_keeps_relevant_sentences_in_order(self):
         engine = self.env["ai.callcenter.engine"].sudo()
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.reply_max_chars", "200")
+        icp.set_param("kashyap_ai_callcenter.reply_max_chars", "200")
         config = engine._get_config()
         full = (
             "Welcome to our store. Free shipping on orders over $50. "
@@ -290,7 +290,7 @@ class TestKnowledgeDirectAnswerSkipsPersonalDataRequests(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.data_access_enabled", "True"
+            "kashyap_ai_callcenter.data_access_enabled", "True"
         )
         cls.partner = cls.env["res.partner"].create({"name": "Personal Data Test Customer"})
         cls.conversation = cls.env["ai.callcenter.conversation"].sudo().create({

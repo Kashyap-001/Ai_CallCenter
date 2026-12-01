@@ -12,12 +12,12 @@ class TestSemanticSearch(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.embedding_enabled", "True")
-        icp.set_param("pways_ai_callcenter.embedding_provider", "api")
-        icp.set_param("pways_ai_callcenter.embedding_api_url", "https://example.test/embeddings")
-        icp.set_param("pways_ai_callcenter.embedding_api_key", "test-key")
-        icp.set_param("pways_ai_callcenter.embedding_model", "test-embed-model")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.embedding_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.embedding_provider", "api")
+        icp.set_param("kashyap_ai_callcenter.embedding_api_url", "https://example.test/embeddings")
+        icp.set_param("kashyap_ai_callcenter.embedding_api_key", "test-key")
+        icp.set_param("kashyap_ai_callcenter.embedding_model", "test-embed-model")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "True")
         cls.Chunk = cls.env["ai.callcenter.knowledge.chunk"].sudo()
         cls.document = cls.env["ai.callcenter.knowledge.document"].sudo().create({
             "name": "Test Doc",
@@ -33,7 +33,7 @@ class TestSemanticSearch(TransactionCase):
 
     def test_embedding_disabled_skips_api_call(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.embedding_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.embedding_enabled", "False")
         with patch.object(type(self.Chunk), "_generate_embeddings_batch") as mock_batch:
             chunk = self.Chunk.create({
                 "document_id": self.document.id,
@@ -43,7 +43,7 @@ class TestSemanticSearch(TransactionCase):
             })
         mock_batch.assert_not_called()
         self.assertFalse(chunk.embedding)
-        icp.set_param("pways_ai_callcenter.embedding_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.embedding_enabled", "True")
 
     def test_embedding_generated_on_create(self):
         with patch.object(
@@ -99,7 +99,7 @@ class TestSemanticSearch(TransactionCase):
         self.addCleanup(other_docs.write, {"active": True})
 
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.embedding_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.embedding_enabled", "False")
         chunk = self.Chunk.create({
             "document_id": self.document.id,
             "name": "Shipping",
@@ -108,7 +108,7 @@ class TestSemanticSearch(TransactionCase):
         })
         results = self.Chunk.search_relevant("how long does shipping take", limit=5)
         self.assertIn(chunk, results)
-        icp.set_param("pways_ai_callcenter.embedding_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.embedding_enabled", "True")
 
     def test_search_relevant_ignores_chunks_embedded_under_a_stale_model(self):
         """Regression test, 2026-08-05 audit (M5): a chunk whose stored embedding_model

@@ -28,16 +28,16 @@ class TestEscalationFlow(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.livechat_typing_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.whatsapp_enabled", "True")
-        icp.set_param("pways_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
-        icp.set_param("pways_ai_callcenter.whatsapp_access_token", "test-token")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.livechat_typing_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_phone_number_id", "test-phone-id")
+        icp.set_param("kashyap_ai_callcenter.whatsapp_access_token", "test-token")
         icp.set_param(
-            "pways_ai_callcenter.frustration_keywords",
+            "kashyap_ai_callcenter.frustration_keywords",
             "this is a scam,speak to a manager",
         )
         cls.partner = cls.env["res.partner"].create({
@@ -121,7 +121,7 @@ class TestEscalationFlow(TransactionCase):
         payload = _llm_payload(action="none", reply="Here's how I can help you.")
         del payload["confidence"]
 
-        with self.assertLogs("odoo.addons.pways_ai_callcenter.models.ai_engine", level="WARNING") as cm:
+        with self.assertLogs("odoo.addons.kashyap_ai_callcenter.models.ai_engine", level="WARNING") as cm:
             with patch.object(type(self.engine), "_call_llm", return_value=(payload, None)):
                 self._process("what can you help me with?")
         self.assertTrue(any("omitted 'confidence'" in line for line in cm.output))

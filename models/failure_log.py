@@ -72,6 +72,6 @@ class AICallcenterFailureLog(models.Model):
     def action_mark_handled(self):
         self.write({"state": "handled"})
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(AICallcenterFailureLog)

@@ -59,12 +59,12 @@ class TestActionGatingDispatch(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.enabled", "True")
-        icp.set_param("pways_ai_callcenter.instant_ack_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "False")
-        icp.set_param("pways_ai_callcenter.quick_answer_enabled", "False")
-        icp.set_param("pways_ai_callcenter.auto_create_quote", "False")
-        icp.set_param("pways_ai_callcenter.auto_create_ticket", "False")
+        icp.set_param("kashyap_ai_callcenter.enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.instant_ack_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.quick_answer_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.auto_create_quote", "False")
+        icp.set_param("kashyap_ai_callcenter.auto_create_ticket", "False")
         cls.partner = cls.env["res.partner"].create({"name": "Action Gating Customer"})
         cls.engine = cls.env["ai.callcenter.engine"].sudo()
 
@@ -82,7 +82,7 @@ class TestActionGatingDispatch(TransactionCase):
         # optimizer (orm/domains.py) when assertLogs wrapped this particular call
         # chain in this environment. Not worth chasing further given a standard,
         # already-proven-simpler technique avoids it entirely.
-        with patch("odoo.addons.pways_ai_callcenter.models.ai_engine._logger") as mock_logger:
+        with patch("odoo.addons.kashyap_ai_callcenter.models.ai_engine._logger") as mock_logger:
             self._process("create_quote")
         self.assertTrue(mock_logger.warning.called)
         # args = (template, action, conversation.id, action.replace("create_", "")) -
@@ -93,7 +93,7 @@ class TestActionGatingDispatch(TransactionCase):
         self.assertFalse(self.env["sale.order"].search([("partner_id", "=", self.partner.id)]))
 
     def test_disabled_create_ticket_is_ignored_not_crashed(self):
-        with patch("odoo.addons.pways_ai_callcenter.models.ai_engine._logger") as mock_logger:
+        with patch("odoo.addons.kashyap_ai_callcenter.models.ai_engine._logger") as mock_logger:
             self._process("create_ticket")
         self.assertTrue(mock_logger.warning.called)
         self.assertEqual(mock_logger.warning.call_args.args[1], "create_ticket")

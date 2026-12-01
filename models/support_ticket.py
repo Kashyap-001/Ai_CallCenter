@@ -224,7 +224,7 @@ class AICallcenterSupportTicket(models.Model):
         """
         days = int(
             self.env["ir.config_parameter"].sudo().get_param(
-                "pways_ai_callcenter.ticket_auto_close_days", 0
+                "kashyap_ai_callcenter.ticket_auto_close_days", 0
             ) or 0
         )
         if days <= 0:
@@ -322,6 +322,6 @@ class AICallcenterSupportTicket(models.Model):
             rec.write({"verified_solution": True})
             rec.message_post(body=_("Marked as a verified solution and added to the AI knowledge base."))
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(AICallcenterSupportTicket)

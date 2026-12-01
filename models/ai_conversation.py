@@ -215,10 +215,10 @@ class AICallcenterConversation(models.Model):
     def action_mark_resolved(self):
         icp = self.env["ir.config_parameter"].sudo()
         closing_enabled = icp.get_param(
-            "pways_ai_callcenter.closing_message_enabled", "True"
+            "kashyap_ai_callcenter.closing_message_enabled", "True"
         ) in ("True", "1", True)
         closing_message = icp.get_param(
-            "pways_ai_callcenter.closing_message",
+            "kashyap_ai_callcenter.closing_message",
             "Thanks for chatting with us! If you need anything else, feel free to reach out again.",
         ).strip()
         engine = self.env["ai.callcenter.engine"]
@@ -228,7 +228,7 @@ class AICallcenterConversation(models.Model):
                 webhook.fire("resolve", rec._webhook_payload(), company_id=self.env.company.id)
             if closing_enabled and closing_message and rec.state != "resolved":
                 if rec.channel_id and rec.channel_type == "livechat" and not rec.channel_id.livechat_end_dt:
-                    author = rec.channel_id._pways_ai_author_partner()
+                    author = rec.channel_id._kashyap_ai_author_partner()
                     rec.channel_id.sudo().message_post(
                         body=closing_message,
                         message_type="comment",
@@ -297,7 +297,7 @@ class AICallcenterConversation(models.Model):
         """8.5 — optional admin-configured ir.actions.server, run once per real escalation."""
         self.ensure_one()
         action_id = self.env["ir.config_parameter"].sudo().get_param(
-            "pways_ai_callcenter.escalation_server_action_id"
+            "kashyap_ai_callcenter.escalation_server_action_id"
         )
         if not action_id:
             return
@@ -343,12 +343,12 @@ class AICallcenterConversation(models.Model):
                 # flips once the once-per-escalation actions have run, matching the
                 # WhatsApp branch below - human_took_over still only gates whether the
                 # AI is force-deactivated on this channel via failure_escalation.
-                rec.channel_id._pways_handoff_to_human_agent(
+                rec.channel_id._kashyap_handoff_to_human_agent(
                     message,
                     forward_operator=forward_operator,
                 )
                 if failure_escalation:
-                    rec.channel_id.sudo()._pways_ai_deactivate()
+                    rec.channel_id.sudo()._kashyap_ai_deactivate()
                 rec.write({"state": "escalated"})
             elif rec.channel_type == "whatsapp" and rec.partner_id:
                 engine = self.env["ai.callcenter.engine"]
@@ -437,7 +437,7 @@ class AICallcenterMessage(models.Model):
             "target": "current",
         }
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(AICallcenterConversation)
 apply_method_logging(AICallcenterMessage)

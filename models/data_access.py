@@ -379,7 +379,7 @@ class AICallcenterDataAccess(models.Model):
         if self.with_context(active_test=False).search([("model_name", "=", "res.partner")], limit=1):
             return
         icp = self.env["ir.config_parameter"].sudo()
-        if icp.get_param("pways_ai_callcenter.partner_notes_access_enabled", "False") not in ("True", "1"):
+        if icp.get_param("kashyap_ai_callcenter.partner_notes_access_enabled", "False") not in ("True", "1"):
             return
         model = self.env["ir.model"].sudo().search([("model", "=", "res.partner")], limit=1)
         if not model:
@@ -478,6 +478,6 @@ class AICallcenterDataAccess(models.Model):
         return self.search(domain, limit=1)
 
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 apply_method_logging(AICallcenterDataAccess)

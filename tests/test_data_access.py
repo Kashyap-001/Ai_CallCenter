@@ -112,7 +112,7 @@ class TestDataAccess(TransactionCase):
 
     def test_build_all_snippets_enabled(self):
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.data_access_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.data_access_enabled", "True")
         engine = self.env["ai.callcenter.engine"].sudo()
         config = engine._get_config()
         snippet = engine._build_customer_data_snippet(self.customer, "order status", config)
@@ -155,8 +155,8 @@ class TestDataAccess(TransactionCase):
         # M1: this AI Data Access entry is opt-in (off by default) since Settings
         # 2026-07-22 - enable it explicitly for tests that exercise its own creation.
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.partner_notes_access_enabled", "True")
-        self.addCleanup(icp.set_param, "pways_ai_callcenter.partner_notes_access_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.partner_notes_access_enabled", "True")
+        self.addCleanup(icp.set_param, "kashyap_ai_callcenter.partner_notes_access_enabled", "False")
 
     def test_ensure_partner_notes_access_scopes_to_customer(self):
         self._enable_partner_notes_access_setting()
@@ -180,7 +180,7 @@ class TestDataAccess(TransactionCase):
         ).unlink()
 
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.partner_notes_access_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.partner_notes_access_enabled", "False")
         self.access_model._ensure_partner_notes_access()
         access = self.access_model.with_context(active_test=False).search(
             [("model_name", "=", "res.partner")], limit=1

@@ -12,7 +12,7 @@ class TestLeadGeneration(TransactionCase):
     def setUp(self):
         super().setUp()
         self.env["ir.config_parameter"].sudo().set_param(
-            "pways_ai_callcenter.data_access_enabled", "True"
+            "kashyap_ai_callcenter.data_access_enabled", "True"
         )
         self.partner = self.env["res.partner"].create({"name": "Lead Gen Customer"})
         self.product = self.env["product.product"].create({

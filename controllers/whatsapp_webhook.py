@@ -7,7 +7,7 @@ import logging
 from psycopg2.errors import IntegrityError
 
 from odoo import http
-from odoo.addons.pways_ai_callcenter.models.log_utils import log_controller_method
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import log_controller_method
 from odoo.http import request
 
 _logger = logging.getLogger(__name__)
@@ -16,7 +16,7 @@ _logger = logging.getLogger(__name__)
 class AICallcenterWhatsappWebhook(http.Controller):
 
     @http.route(
-        "/pways/ai_callcenter/whatsapp/webhook",
+        "/kashyap/ai_callcenter/whatsapp/webhook",
         type="http",
         auth="public",
         csrf=False,
@@ -46,7 +46,7 @@ class AICallcenterWhatsappWebhook(http.Controller):
         keyed by the app secret). Skips verification when no app secret is configured,
         to stay backward compatible with installs that predate this check."""
         icp = request.env["ir.config_parameter"].sudo()
-        app_secret = (icp.get_param("pways_ai_callcenter.whatsapp_app_secret") or "").strip()
+        app_secret = (icp.get_param("kashyap_ai_callcenter.whatsapp_app_secret") or "").strip()
         if not app_secret:
             return True
         signature = headers.get("X-Hub-Signature-256", "")
@@ -73,14 +73,14 @@ class AICallcenterWhatsappWebhook(http.Controller):
     @log_controller_method
     def _ai_whatsapp_enabled(self):
         icp = request.env["ir.config_parameter"].sudo()
-        enabled = icp.get_param("pways_ai_callcenter.enabled", "False") in ("True", "1")
-        whatsapp_enabled = icp.get_param("pways_ai_callcenter.whatsapp_enabled", "False") in ("True", "1")
+        enabled = icp.get_param("kashyap_ai_callcenter.enabled", "False") in ("True", "1")
+        whatsapp_enabled = icp.get_param("kashyap_ai_callcenter.whatsapp_enabled", "False") in ("True", "1")
         return enabled and whatsapp_enabled
 
     @log_controller_method
     def _process_webhook_payload(self, payload):
         if not self._ai_whatsapp_enabled():
-            # Mirrors the Live Chat path (_pways_ai_should_handle_livechat), which already
+            # Mirrors the Live Chat path (_kashyap_ai_should_handle_livechat), which already
             # checks this before enqueueing — avoids creating partners/queue jobs for a
             # feature that's currently switched off.
             return
@@ -172,6 +172,6 @@ class AICallcenterWhatsappWebhook(http.Controller):
                 "concurrent webhook delivery) - skipping duplicate", wamid,
             )
             return
-        cron = request.env.ref("pways_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
+        cron = request.env.ref("kashyap_ai_callcenter.ir_cron_ai_process_queue", raise_if_not_found=False)
         if cron:
             cron.sudo()._trigger()

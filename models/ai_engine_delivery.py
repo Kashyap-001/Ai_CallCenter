@@ -7,7 +7,7 @@ import time
 from odoo import _, api, fields, models
 from odoo.tools import config as odoo_config
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 _logger = logging.getLogger(__name__)
 
@@ -96,8 +96,8 @@ class AICallcenterEngine(models.AbstractModel):
         return merged[:max_chunks]
 
     def _set_livechat_typing(self, channel, is_typing):
-        if channel and hasattr(channel, "_pways_ai_set_typing"):
-            channel._pways_ai_set_typing(is_typing)
+        if channel and hasattr(channel, "_kashyap_ai_set_typing"):
+            channel._kashyap_ai_set_typing(is_typing)
             self._flush_livechat_bus()
 
     def _send_instant_ack(self, channel, channel_type, config):
@@ -106,7 +106,7 @@ class AICallcenterEngine(models.AbstractModel):
         ack = self._format_chat_reply(config.get("instant_ack_text") or "", config)
         if not ack:
             return
-        author = channel._pways_ai_author_partner()
+        author = channel._kashyap_ai_author_partner()
         channel.sudo().message_post(
             body=ack,
             message_type="comment",

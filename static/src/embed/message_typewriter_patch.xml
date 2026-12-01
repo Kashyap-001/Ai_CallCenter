@@ -3,7 +3,7 @@
     <t t-inherit="mail.Message" t-inherit-mode="extension">
         <xpath expr="//div[hasclass('o-mail-Message-richBody')][@t-out]" position="replace">
             <t t-if="aiCcShowTypewriterText">
-                <div class="o-mail-Message-richBody overflow-x-auto o-pways-ai-typewriter-text"
+                <div class="o-mail-Message-richBody overflow-x-auto o-kashyap-ai-typewriter-text"
                      t-esc="aiCcTypewriterText"/>
             </t>
             <t t-else="">

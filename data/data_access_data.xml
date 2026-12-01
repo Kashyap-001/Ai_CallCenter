@@ -5,7 +5,7 @@
         <record id="data_access_support_tickets" model="ai.callcenter.data.access">
             <field name="name">Customer Support Tickets</field>
             <field name="sequence">20</field>
-            <field name="model_id" ref="pways_ai_callcenter.model_ai_callcenter_support_ticket"/>
+            <field name="model_id" ref="kashyap_ai_callcenter.model_ai_callcenter_support_ticket"/>
             <field name="access_mode">read</field>
             <field name="partner_field">partner_id</field>
             <field name="domain_filter">[('stage_id.is_close', '=', False)]</field>
@@ -18,7 +18,7 @@
         <record id="data_access_create_ticket" model="ai.callcenter.data.access">
             <field name="name">Create Support Ticket</field>
             <field name="sequence">30</field>
-            <field name="model_id" ref="pways_ai_callcenter.model_ai_callcenter_support_ticket"/>
+            <field name="model_id" ref="kashyap_ai_callcenter.model_ai_callcenter_support_ticket"/>
             <field name="access_mode">read_create</field>
             <field name="partner_field">partner_id</field>
             <field name="search_limit">3</field>

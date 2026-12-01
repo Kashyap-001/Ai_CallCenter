@@ -84,7 +84,7 @@ class TestAgenticTools(TransactionCase):
             _openai_response(content='{"reply": "Found it.", "confidence": 0.9}'),
         ]
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=responses,
         ) as mock_post:
             raw_text = self.engine._call_openai(
@@ -105,7 +105,7 @@ class TestAgenticTools(TransactionCase):
         all_active.write({"active": False})
         try:
             with patch(
-                "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+                "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
                 return_value=_openai_response(content='{"reply": "ok"}'),
             ) as mock_post:
                 self.engine._call_openai(
@@ -125,10 +125,10 @@ class TestAgenticTools(TransactionCase):
         # Always returns a tool call — never a final answer on its own.
         looping_response = _openai_response(tool_calls=[tool_call])
         final_response = _openai_response(content='{"reply": "forced final"}')
-        from odoo.addons.pways_ai_callcenter.models.ai_engine_llm import MAX_TOOL_TURNS
+        from odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm import MAX_TOOL_TURNS
         responses = [looping_response] * MAX_TOOL_TURNS + [final_response]
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=responses,
         ) as mock_post:
             raw_text = self.engine._call_openai(
@@ -150,7 +150,7 @@ class TestAgenticTools(TransactionCase):
             _anthropic_response([{"type": "text", "text": '{"reply": "Anthropic found it."}'}]),
         ]
         with patch(
-            "odoo.addons.pways_ai_callcenter.models.ai_engine_llm.requests.post",
+            "odoo.addons.kashyap_ai_callcenter.models.ai_engine_llm.requests.post",
             side_effect=responses,
         ) as mock_post:
             raw_text = self.engine._call_anthropic(

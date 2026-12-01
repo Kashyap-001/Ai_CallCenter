@@ -18,7 +18,7 @@ import logging
 
 from odoo import _, api, fields, models
 
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 _logger = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ class AICallcenterEngine(models.AbstractModel):
                 channel_type == "livechat"
                 and channel
                 and channel.ai_cc_active
-                and not channel._pways_has_human_operator()
+                and not channel._kashyap_has_human_operator()
             ):
                 conversation.write({"state": "active"})
             else:

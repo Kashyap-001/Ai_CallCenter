@@ -13,8 +13,8 @@ class TestFullTextSearch(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         icp = cls.env["ir.config_parameter"].sudo()
-        icp.set_param("pways_ai_callcenter.embedding_enabled", "False")
-        icp.set_param("pways_ai_callcenter.knowledge_enabled", "True")
+        icp.set_param("kashyap_ai_callcenter.embedding_enabled", "False")
+        icp.set_param("kashyap_ai_callcenter.knowledge_enabled", "True")
         cls.Chunk = cls.env["ai.callcenter.knowledge.chunk"].sudo()
         cls.document = cls.env["ai.callcenter.knowledge.document"].sudo().create({
             "name": "FTS Test Doc",

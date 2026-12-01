@@ -7,11 +7,11 @@ from odoo.exceptions import UserError
 from odoo.tools import config as odoo_config
 from odoo.tools import html2plaintext
 
-from odoo.addons.pways_ai_callcenter.models.engine_constants import (
+from odoo.addons.kashyap_ai_callcenter.models.engine_constants import (
     DEFAULT_REPLY_MAX_CHARS,
     RESPONSE_SCHEMA_INSTRUCTIONS,
 )
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 _logger = logging.getLogger(__name__)
 
@@ -152,7 +152,7 @@ class AICallcenterEngine(models.AbstractModel):
             # state, while a livechat customer got both.
             if job.channel_id and job.channel_type == "livechat":
                 self._set_livechat_typing(job.channel_id, False)
-                author = job.channel_id._pways_ai_author_partner()
+                author = job.channel_id._kashyap_ai_author_partner()
                 job.channel_id.sudo().message_post(
                     body=fallback,
                     message_type="comment",

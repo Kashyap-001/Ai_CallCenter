@@ -5,11 +5,11 @@ from odoo.exceptions import UserError
 from odoo.tools import config as odoo_config
 from odoo.tools import html2plaintext
 
-from odoo.addons.pways_ai_callcenter.models.engine_constants import (
+from odoo.addons.kashyap_ai_callcenter.models.engine_constants import (
     DEFAULT_REPLY_MAX_CHARS,
     RESPONSE_SCHEMA_INSTRUCTIONS,
 )
-from odoo.addons.pways_ai_callcenter.models.log_utils import apply_method_logging
+from odoo.addons.kashyap_ai_callcenter.models.log_utils import apply_method_logging
 
 
 class AICallcenterEngine(models.AbstractModel):

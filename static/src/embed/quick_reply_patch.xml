@@ -2,7 +2,7 @@
 <templates xml:space="preserve">
     <t t-inherit="mail.Message" t-inherit-mode="extension">
         <xpath expr="//*[hasclass('o-mail-Message-textContent')]" position="after">
-            <ul class="p-0 m-0 o-pways-ai-quick-replies"
+            <ul class="p-0 m-0 o-kashyap-ai-quick-replies"
                 t-if="aiCcQuickReplies.length and message.threadAsNewest">
                 <li class="list-unstyled d-inline-block me-2 mt-2"
                     t-foreach="aiCcQuickReplies" t-as="qr" t-key="qr.id">
