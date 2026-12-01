@@ -1,3 +1,10 @@
 __pycache__/
 *.pyc
 .claude/scheduled_tasks.lock
+
+# Local AI-tool links made by link-brain.sh (not part of the module)
+.agents
+.agy
+.claude/
+.cursorrules
+CLAUDE.md

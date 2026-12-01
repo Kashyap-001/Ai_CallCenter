@@ -89,7 +89,7 @@ Customer message (Live Chat / WhatsApp)
   -i kashyap_ai_callcenter --stop-after-init
 ```
 
-Or from Odoo: **Apps → search "Kashyap AI Call Center" → Install**.
+Or from Odoo: **Apps → search "AI Customer Support" → Install**.
 
 ### Load demo data (recommended for learning)
 

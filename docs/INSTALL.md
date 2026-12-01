@@ -78,7 +78,7 @@ interrupted:
 
 1. Copy the `kashyap_ai_callcenter` folder into your custom addons path.
 2. Update the apps list (**Apps → Update Apps List**).
-3. Search **"Kashyap AI Call Center"** and click **Install**.
+3. Search **"AI Customer Support"** and click **Install**.
    (Or via CLI: `odoo-bin -d YOUR_DB --addons-path=... -i kashyap_ai_callcenter --stop-after-init`)
 4. Optional: load demo data (4 sample conversations, quote, ticket, lead)
    to explore the module risk-free — demo data ships with the AI disabled.

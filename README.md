@@ -4,6 +4,9 @@ An AI customer-service/sales representative for **WhatsApp** and **Live Chat**
 that answers customer questions and can automatically create **Sales
 Quotations** or **Helpdesk Tickets**.
 
+**Docs:** [Install guide](docs/INSTALL.md) · [User and configuration guide](docs/GUIDE.md) ·
+[Roadmap](docs/IMPLEMENTATION_ROADMAP.md) · [Code audits](docs/audits/)
+
 ## What's inside
 
 ```
@@ -55,7 +58,7 @@ just register it in the `dispatch` dict inside `_call_llm`.
 ## Installation
 
 1. Copy the `kashyap_ai_callcenter` folder into your custom addons path.
-2. Update the apps list and install **Kashyap AI Call Center**.
+2. Update the apps list and install **AI Customer Support**.
 3. Go to **Settings > AI Call Center** (or the app's own **Configuration >
    Settings** menu) and set:
    - Enable AI Call Center
@@ -79,6 +82,28 @@ just register it in the `dispatch` dict inside `_call_llm`.
    before going live.
 
 ## How it works
+
+```mermaid
+flowchart TD
+    A["Customer message<br/>WhatsApp or Live Chat"] --> B[("AI queue")]
+    B -->|"cron, off the web request thread"| C{"Escalation<br/>keyword?"}
+    C -->|yes| H["Hand off to a human agent"]
+    C -->|no| D["Build the prompt<br/>system prompt, product catalog,<br/>knowledge base search, open tickets, history"]
+    D --> E["LLM<br/>Claude, GPT, Gemini, Azure or self-hosted"]
+    E --> F{"Confidence above<br/>your threshold?"}
+    F -->|no| H
+    F -->|yes| G{"Action"}
+    G -->|create_quote| Q["Draft quotation<br/>+ CRM lead"]
+    G -->|create_ticket| T["Support ticket"]
+    G -->|escalate| X["Ask for missing details,<br/>then hand off"]
+    G -->|none| R["Answer only"]
+    Q --> S["Reply sent<br/>respects WhatsApp's 24-hour window"]
+    T --> S
+    R --> S
+    X --> H
+```
+
+Step by step:
 
 1. A customer sends a message on WhatsApp or the website Live Chat
    widget. Odoo stores this as a `discuss.channel` message either way.
