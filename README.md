@@ -1,5 +1,10 @@
 # AI Call Center — Odoo 19
 
+[![Checks](https://github.com/Kashyap-001/Ai_CallCenter/actions/workflows/checks.yml/badge.svg)](https://github.com/Kashyap-001/Ai_CallCenter/actions/workflows/checks.yml)
+[![Release](https://img.shields.io/github/v/release/Kashyap-001/Ai_CallCenter)](https://github.com/Kashyap-001/Ai_CallCenter/releases)
+![Odoo 19](https://img.shields.io/badge/Odoo-19-714B67)
+[![License: LGPL-3](https://img.shields.io/badge/license-LGPL--3-blue)](LICENSE)
+
 An AI customer-service/sales representative for **WhatsApp** and **Live Chat**
 that answers customer questions and can automatically create **Sales
 Quotations** or **Helpdesk Tickets**.
@@ -195,3 +200,7 @@ pre-approved template messages can be sent. This module handles that:
   document-template call if you want the PDF pushed automatically.
 - Review data-privacy implications of sending customer messages and
   product/pricing data to a third-party LLM API.
+
+## License
+
+[LGPL-3](LICENSE). Built by [Kashyap Patel](https://github.com/Kashyap-001).
